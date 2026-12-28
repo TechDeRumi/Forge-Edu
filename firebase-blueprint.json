@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private learner profile containing PII (email) and personal campus preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "roleTitle": { "type": "string", "maxLength": 80 },
+        "track": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "weeklyGoalMinutes": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "totalXp": { "type": "number" },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "track", "weeklyGoalMinutes", "streakDays", "totalXp", "theme", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "Lesson Progress",
+      "description": "Tracks a learner's completion, playback position, and applied exercise response per lesson.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completed": { "type": "boolean" },
+        "watchedSeconds": { "type": "number" },
+        "exerciseResponse": { "type": "string", "maxLength": 2500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "programId", "lessonId", "completed", "watchedSeconds", "updatedAt"]
+    },
+    "LessonNote": {
+      "title": "Lesson Note",
+      "description": "Personal timestamped study note attached to a specific lesson.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestampLabel": { "type": "string", "minLength": 3, "maxLength": 12 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "programId", "lessonId", "timestampLabel", "content", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved toolkit prompt, workflow template, or micro-lesson.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["lesson", "toolkit", "program"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "itemId", "title", "createdAt"]
+    },
+    "EventRsvp": {
+      "title": "Event RSVP",
+      "description": "Learner registration status for a live campus masterclass or workshop.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["registered"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "status", "createdAt"]
+    },
+    "QuizAttempt": {
+      "title": "Quiz Attempt",
+      "description": "Stores a learner's best/latest final quiz score for a program or trainer course.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scorePercent": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalCount": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "programId", "scorePercent", "correctCount", "totalCount", "passed", "updatedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Verifiable digital certificate and badge issued after completing a course and passing its final quiz.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "verificationCode": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "issuerName": { "type": "string", "maxLength": 120 },
+        "issuerType": { "type": "string", "enum": ["forge", "trainer", "school", "company"] },
+        "certificateTitle": { "type": "string", "maxLength": 100 },
+        "badgeLabel": { "type": "string", "maxLength": 60 },
+        "subtitle": { "type": "string", "maxLength": 220 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "sealText": { "type": "string", "maxLength": 40 },
+        "signerName": { "type": "string", "maxLength": 80 },
+        "signerTitle": { "type": "string", "maxLength": 80 },
+        "quizScore": { "type": "number" },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "programId", "programTitle", "recipientName", "verificationCode", "issuedAt"]
+    },
+    "CommunityPost": {
+      "title": "Community Post",
+      "description": "Public campus discussion post without PII.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorInitials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "authorRole": { "type": "string", "maxLength": 80 },
+        "topic": { "type": "string", "enum": ["Workflows", "Prompt Engineering", "AI Strategy", "Showcase", "Q&A"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorInitials", "topic", "title", "body", "visibility", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "PostLike": {
+      "title": "Post Like",
+      "description": "Atomic like record keyed by liker UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "PostComment": {
+      "title": "Post Comment",
+      "description": "Peer reply under a public community post.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "body", "createdAt"]
+    },
+    "Organization": {
+      "title": "School or Company Organization",
+      "description": "Dedicated partner portal account for schools and companies managing multiple trainers and courses.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "orgType": { "type": "string", "enum": ["school", "company"] },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "websiteUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "verified", "suspended"] },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "certificateTitle": { "type": "string", "maxLength": 100 },
+        "badgeLabel": { "type": "string", "maxLength": 60 },
+        "sealText": { "type": "string", "maxLength": 40 },
+        "signerName": { "type": "string", "maxLength": 80 },
+        "signerTitle": { "type": "string", "maxLength": 80 },
+        "passingScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "name", "orgType", "contactEmail", "status", "accentColor", "passingScore", "createdAt", "updatedAt"]
+    },
+    "OrganizationTrainer": {
+      "title": "Organization Trainer",
+      "description": "Trainer seat managed by a school or company organization.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 100 },
+        "specialtyTrack": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "ownerUid", "name", "email", "specialtyTrack", "status", "createdAt", "updatedAt"]
+    },
+    "TrainerApplication": {
+      "title": "Trainer Application",
+      "description": "Application submitted by users requesting verified trainer/teacher access. Reviewed exclusively by admin.",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "specialty": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "experienceYears": { "type": "number" },
+        "bio": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "portfolioUrl": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["applicantUid", "displayName", "email", "specialty", "experienceYears", "bio", "status", "createdAt", "updatedAt"]
+    },
+    "TrainerCourse": {
+      "title": "Trainer Course",
+      "description": "Course created and managed by an admin-verified trainer or school/company organization.",
+      "type": "object",
+      "properties": {
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "track": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "level": { "type": "string", "enum": ["Foundation", "Applied", "Leadership"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "scheduleLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["active", "draft"] },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "orgType": { "type": "string", "enum": ["school", "company"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trainerUid", "trainerName", "title", "track", "level", "description", "scheduleLabel", "status", "createdAt", "updatedAt"]
+    },
+    "CourseVideo": {
+      "title": "Course Video Link",
+      "description": "Daily class or lesson video link added by the verified course trainer.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "videoUrl": { "type": "string", "minLength": 8, "maxLength": 500, "pattern": "^https://.+" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "transcript": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "trainerUid", "sessionDate", "title", "videoUrl", "createdAt", "updatedAt"]
+    },
+    "CourseEnrollment": {
+      "title": "Course Enrollment",
+      "description": "Student enrollment request or approved registration for a trainer/organization course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "studentEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "cohortNote": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "enrolledAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "trainerUid", "studentName", "studentEmail", "status", "enrolledAt"]
+    },
+    "AttendanceRecord": {
+      "title": "Attendance Record",
+      "description": "Daily attendance status recorded by the verified trainer for an approved student.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enrollmentId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["present", "absent", "late"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "trainerUid", "enrollmentId", "studentName", "date", "status", "updatedAt"]
+    },
+    "CourseQuiz": {
+      "title": "Course Final Quiz",
+      "description": "End-of-course assessment required to unlock verified certificate and badge.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "passingScore": { "type": "number" },
+        "questionsJson": { "type": "string", "minLength": 10, "maxLength": 24000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "trainerUid", "title", "passingScore", "questionsJson", "updatedAt"]
+    },
+    "CertificateTemplate": {
+      "title": "Certificate & Badge Template",
+      "description": "Custom certificate and digital badge branding authored by a trainer, school, or company.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "issuerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "issuerType": { "type": "string", "enum": ["forge", "trainer", "school", "company"] },
+        "certificateTitle": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "badgeLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subtitle": { "type": "string", "maxLength": 220 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "sealText": { "type": "string", "maxLength": 40 },
+        "signerName": { "type": "string", "maxLength": 80 },
+        "signerTitle": { "type": "string", "maxLength": 80 },
+        "passingScore": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "trainerUid", "issuerName", "issuerType", "certificateTitle", "badgeLabel", "accentColor", "passingScore", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only learner profile and PII."
+    },
+    "/users/{userId}/progress/{lessonKey}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Owner-only lesson completion and practical exercise responses."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/LessonNote" },
+      "description": "Owner-only timestamped lesson notes."
+    },
+    "/users/{userId}/bookmarks/{itemId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Owner-only saved toolkit and lesson bookmarks."
+    },
+    "/users/{userId}/rsvps/{eventId}": {
+      "schema": { "$ref": "#/entities/EventRsvp" },
+      "description": "Owner-only live masterclass RSVP records."
+    },
+    "/users/{userId}/quizAttempts/{programId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Owner-only course final quiz results."
+    },
+    "/users/{userId}/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/Certificate" },
+      "description": "Owner-only issued program certificates and badges."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public campus community discussions."
+    },
+    "/communityPosts/{postId}/likes/{likerId}": {
+      "schema": { "$ref": "#/entities/PostLike" },
+      "description": "Atomic likes subcollection for community posts."
+    },
+    "/communityPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Peer comments subcollection under community posts."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "School or company partner organization portal accounts."
+    },
+    "/organizations/{orgId}/trainers/{trainerId}": {
+      "schema": { "$ref": "#/entities/OrganizationTrainer" },
+      "description": "Trainers managed inside a school or company organization."
+    },
+    "/trainerApplications/{applicantUid}": {
+      "schema": { "$ref": "#/entities/TrainerApplication" },
+      "description": "Trainer verification applications reviewed exclusively by admin."
+    },
+    "/trainerCourses/{courseId}": {
+      "schema": { "$ref": "#/entities/TrainerCourse" },
+      "description": "Courses authored and managed by verified trainers or organizations."
+    },
+    "/trainerCourses/{courseId}/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/CourseVideo" },
+      "description": "Daily video links and optional transcripts belonging to a course."
+    },
+    "/trainerCourses/{courseId}/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/CourseEnrollment" },
+      "description": "Student enrollment requests and trainer-approved registrations."
+    },
+    "/trainerCourses/{courseId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance status entries per approved student per date."
+    },
+    "/trainerCourses/{courseId}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/CourseQuiz" },
+      "description": "End-of-course assessment required for certificate & badge unlock."
+    },
+    "/trainerCourses/{courseId}/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/CertificateTemplate" },
+      "description": "Custom certificate and digital badge design authored by trainer/school/company."
+    }
+  }
+}

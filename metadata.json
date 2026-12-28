@@ -1,0 +1,6 @@
+{
+  "name": "Founderz Campus",
+  "description": "An AI business school virtual campus for microlearning courses, hands-on workflows, live masterclasses, peer community, and verifiable certificates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

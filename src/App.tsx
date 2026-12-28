@@ -1,0 +1,648 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Menu, Play } from 'lucide-react';
+import { LIVE_EVENTS, PROGRAMS, TOOLKIT_ITEMS } from './data/curriculum';
+import { BUILT_IN_QUIZZES, getDefaultCertificateTemplate } from './data/quizzes';
+import { useCampusData } from './hooks/useCampusData';
+import { useTrainerAdmin } from './hooks/useTrainerAdmin';
+import {
+  CertificateTemplate,
+  CourseQuiz,
+  CourseVideo,
+  Lesson,
+  NavSection,
+  Program,
+  TrainerCourse,
+} from './types/campus';
+import { mapTrainerCourseToProgram } from './utils/courseAdapter';
+import { CampusSidebar } from './components/CampusSidebar';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { HomeView } from './components/HomeView';
+import { ProgramsView } from './components/ProgramsView';
+import { LessonPlayerView } from './components/LessonPlayerView';
+import { EventsView } from './components/EventsView';
+import { CommunityView } from './components/CommunityView';
+import { ToolkitView } from './components/ToolkitView';
+import { CertificatesView } from './components/CertificatesView';
+import { TeamAnalyticsView } from './components/TeamAnalyticsView';
+import { AdminPanelView } from './components/AdminPanelView';
+import { TrainerStudioView } from './components/TrainerStudioView';
+import { LoginView } from './components/LoginView';
+import { OrgLoginView } from './components/OrgLoginView';
+import { OrgPortalView } from './components/OrgPortalView';
+
+const SECTION_TITLES: Record<NavSection, string> = {
+  home: 'Virtual Campus',
+  programs: 'Programs',
+  events: 'Live Events',
+  community: 'Community',
+  toolkit: 'Toolkit',
+  certificates: 'Certificates',
+  trainer: 'Trainer Studio',
+  admin: 'Admin Panel',
+  team: 'Team Analytics',
+};
+
+function isOrgLoginRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.pathname === '/org-login' ||
+    window.location.hash === '#/org-login' ||
+    window.location.pathname === '/org'
+  );
+}
+
+function isLoginRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname === '/login' || window.location.hash === '#/login';
+}
+
+function CampusShell() {
+  const campus = useCampusData();
+  const rbac = useTrainerAdmin(campus.authReady, campus.user, campus.showToast);
+  const [activeSection, setActiveSection] = useState<NavSection>('home');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLogin, setShowLogin] = useState<boolean>(isLoginRoute);
+  const [showOrgLogin, setShowOrgLogin] = useState<boolean>(isOrgLoginRoute);
+  const [portalPreviewCampus, setPortalPreviewCampus] = useState(false);
+
+  const [activePlayer, setActivePlayer] = useState<{
+    program: Program;
+    lesson: Lesson;
+  } | null>(null);
+  const [trainerVideosByCourse, setTrainerVideosByCourse] = useState<
+    Record<string, CourseVideo[]>
+  >({});
+  const [trainerQuizzesByCourse, setTrainerQuizzesByCourse] = useState<
+    Record<string, CourseQuiz | null>
+  >({});
+  const [trainerTemplatesByCourse, setTrainerTemplatesByCourse] = useState<
+    Record<string, CertificateTemplate | null>
+  >({});
+  const [loadingTrainerVideos, setLoadingTrainerVideos] = useState(false);
+
+  const enrichedBuiltInPrograms = useMemo<Program[]>(() => {
+    return PROGRAMS.map((p) => ({
+      ...p,
+      quiz: BUILT_IN_QUIZZES[p.id],
+      certificateTemplate: getDefaultCertificateTemplate(
+        p.id,
+        p.title,
+        p.instructor,
+        'Forge',
+        'forge'
+      ),
+    }));
+  }, []);
+
+  const allPrograms = useMemo<Program[]>(() => {
+    const mappedTrainerPrograms = rbac.publicCourses.map((course) =>
+      mapTrainerCourseToProgram(
+        course,
+        trainerVideosByCourse[course.id] || [],
+        trainerQuizzesByCourse[course.id] || null,
+        trainerTemplatesByCourse[course.id] || null
+      )
+    );
+    return [...enrichedBuiltInPrograms, ...mappedTrainerPrograms];
+  }, [
+    enrichedBuiltInPrograms,
+    rbac.publicCourses,
+    trainerVideosByCourse,
+    trainerQuizzesByCourse,
+    trainerTemplatesByCourse,
+  ]);
+
+  const getUnifiedProgramProgress = useCallback(
+    (programId: string) => {
+      const builtIn = PROGRAMS.some((p) => p.id === programId);
+      if (builtIn) return campus.getProgramProgress(programId);
+      const program = allPrograms.find((p) => p.id === programId);
+      if (!program) return { completed: 0, total: 0, percent: 0 };
+      const allLessons = program.modules.flatMap((m) => m.lessons);
+      const completed = allLessons.filter(
+        (l) => campus.progress[`${programId}_${l.id}`]?.completed
+      ).length;
+      const total = allLessons.length;
+      return {
+        completed,
+        total,
+        percent: total > 0 ? Math.round((completed / total) * 100) : 0,
+      };
+    },
+    [allPrograms, campus]
+  );
+
+  const openLoginPage = () => {
+    setShowOrgLogin(false);
+    setShowLogin(true);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.history.pushState(null, '', '/login');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const closeLoginPage = () => {
+    setShowLogin(false);
+    if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+      window.history.pushState(null, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const openOrgLoginPage = () => {
+    setShowLogin(false);
+    setPortalPreviewCampus(false);
+    setShowOrgLogin(true);
+    if (typeof window !== 'undefined' && window.location.pathname !== '/org-login') {
+      window.history.pushState(null, '', '/org-login');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const closeOrgLoginPage = () => {
+    setShowOrgLogin(false);
+    if (typeof window !== 'undefined' && isOrgLoginRoute()) {
+      window.history.pushState(null, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowLogin(isLoginRoute());
+      setShowOrgLogin(isOrgLoginRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Once signed in via /login, leave login page
+  useEffect(() => {
+    if (campus.isCloudActive && showLogin) {
+      closeLoginPage();
+    }
+  }, [campus.isCloudActive, showLogin]);
+
+  // Once an org owner signs in & profile loads, route straight into OrgPortalView (NO learner dashboard)
+  useEffect(() => {
+    if (campus.isCloudActive && rbac.orgLoaded && rbac.isOrgOwner && showOrgLogin) {
+      setShowOrgLogin(false);
+      setPortalPreviewCampus(false);
+      if (typeof window !== 'undefined' && window.location.pathname !== '/org') {
+        window.history.pushState(null, '', '/org');
+      }
+    }
+  }, [campus.isCloudActive, rbac.orgLoaded, rbac.isOrgOwner, showOrgLogin]);
+
+  const handleOpenLesson = (program: Program, lesson: Lesson) => {
+    setActivePlayer({ program, lesson });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenTrainerCourse = async (course: TrainerCourse) => {
+    const cachedVideos = trainerVideosByCourse[course.id] || [];
+    const cachedQuiz = trainerQuizzesByCourse[course.id] || null;
+    const cachedTemplate = trainerTemplatesByCourse[course.id] || null;
+    const initialProgram = mapTrainerCourseToProgram(
+      course,
+      cachedVideos,
+      cachedQuiz,
+      cachedTemplate
+    );
+    setActivePlayer({
+      program: initialProgram,
+      lesson: initialProgram.modules[0].lessons[0],
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    setLoadingTrainerVideos(true);
+    try {
+      const [freshVideos, freshQuiz, freshTemplate] = await Promise.all([
+        rbac.loadCourseVideos(course.id),
+        rbac.loadCourseQuiz(course.id),
+        rbac.loadCertificateTemplate(course.id),
+        rbac.refreshMyEnrollmentStatus(course.id),
+      ]);
+      setTrainerVideosByCourse((prev) => ({ ...prev, [course.id]: freshVideos }));
+      setTrainerQuizzesByCourse((prev) => ({ ...prev, [course.id]: freshQuiz }));
+      setTrainerTemplatesByCourse((prev) => ({ ...prev, [course.id]: freshTemplate }));
+
+      const hydratedProgram = mapTrainerCourseToProgram(
+        course,
+        freshVideos,
+        freshQuiz,
+        freshTemplate
+      );
+      setActivePlayer((current) => {
+        if (!current || current.program.id !== course.id) return current;
+        return {
+          program: hydratedProgram,
+          lesson: hydratedProgram.modules[0].lessons[0],
+        };
+      });
+    } finally {
+      setLoadingTrainerVideos(false);
+    }
+  };
+
+  const handleNavigate = (section: NavSection) => {
+    setActivePlayer(null);
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const defaultResumeLesson = enrichedBuiltInPrograms[0].modules[0].lessons[0];
+
+  const headerBreadcrumb = activePlayer
+    ? `${activePlayer.program.shortTitle} / ${activePlayer.lesson.title}`
+    : SECTION_TITLES[activeSection];
+
+  useEffect(() => {
+    const pushContext = () => {
+      window.BouniCall?.setContext?.({
+        page: activePlayer
+          ? `${activePlayer.lesson.title} — ${activePlayer.program.title} | Forge`
+          : `${SECTION_TITLES[activeSection]} | Forge`,
+        activeSection,
+        activeProgram: activePlayer
+          ? {
+              id: activePlayer.program.id,
+              title: activePlayer.program.title,
+              track: activePlayer.program.track,
+              level: activePlayer.program.level,
+              instructor: activePlayer.program.instructor,
+            }
+          : null,
+        activeLesson: activePlayer
+          ? {
+              id: activePlayer.lesson.id,
+              title: activePlayer.lesson.title,
+              duration: activePlayer.lesson.durationLabel,
+              type: activePlayer.lesson.type,
+              summary: activePlayer.lesson.summary,
+            }
+          : null,
+        catalog: allPrograms.map((p) => ({
+          id: p.id,
+          title: p.title,
+          track: p.track,
+          level: p.level,
+          duration: p.durationLabel,
+          instructor: p.instructor,
+          description: p.description,
+          isTrainerCourse: Boolean(p.isTrainerCourse),
+          progressPercent: getUnifiedProgramProgress(p.id).percent,
+        })),
+        upcomingEvents: LIVE_EVENTS.filter((e) => e.status === 'upcoming').map((e) => ({
+          id: e.id,
+          title: e.title,
+          date: e.dateLabel,
+          host: e.host,
+          category: e.category,
+        })),
+        toolkit: TOOLKIT_ITEMS.map((t) => ({
+          id: t.id,
+          title: t.title,
+          category: t.category,
+          roleFit: t.roleFit,
+        })),
+        learnerStats: {
+          completedLessons: campus.completedLessonsCount,
+          totalLessons: campus.totalLessonsCount,
+          totalXp: campus.totalXp,
+          streakDays: campus.profile.streakDays,
+          certificatesEarned: campus.certificates.length,
+        },
+      });
+    };
+
+    pushContext();
+    const timer = window.setTimeout(pushContext, 1200);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeSection,
+    activePlayer,
+    allPrograms,
+    campus.completedLessonsCount,
+    campus.totalLessonsCount,
+    campus.totalXp,
+    campus.profile.streakDays,
+    campus.certificates.length,
+    getUnifiedProgramProgress,
+  ]);
+
+  // 1. Dedicated School / Company Registration & Login Page
+  if (showOrgLogin && !(campus.isCloudActive && rbac.isOrgOwner)) {
+    return (
+      <OrgLoginView
+        theme={campus.theme}
+        onToggleTheme={campus.toggleTheme}
+        isSignedIn={campus.isCloudActive}
+        userEmail={campus.user?.email || undefined}
+        isSigningIn={campus.isSigningIn}
+        authError={campus.authError}
+        onGoogleSignIn={campus.handleSignIn}
+        onRegisterOrg={async (input) => {
+          const ok = await rbac.registerOrganization(input);
+          if (ok) {
+            setShowOrgLogin(false);
+            setPortalPreviewCampus(false);
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/org');
+            }
+          }
+          return ok;
+        }}
+        onBackToLearnerLogin={openLoginPage}
+        onBackToCampus={closeOrgLoginPage}
+      />
+    );
+  }
+
+  // 2. Dedicated School / Company Portal (NO learner dashboard!)
+  if (campus.isCloudActive && rbac.isOrgOwner && rbac.organization && !portalPreviewCampus) {
+    return (
+      <>
+        <OrgPortalView
+          organization={rbac.organization}
+          orgTrainers={rbac.orgTrainers}
+          myCourses={rbac.myCourses}
+          theme={campus.theme}
+          onToggleTheme={campus.toggleTheme}
+          onUpdateOrganization={rbac.updateOrganization}
+          onAddOrgTrainer={rbac.addOrgTrainer}
+          onUpdateOrgTrainerStatus={rbac.updateOrgTrainerStatus}
+          onDeleteOrgTrainer={rbac.deleteOrgTrainer}
+          onCreateCourse={rbac.createCourse}
+          onDeleteCourse={rbac.deleteCourse}
+          onLoadVideos={rbac.loadCourseVideos}
+          onAddVideo={rbac.addCourseVideo}
+          onDeleteVideo={rbac.deleteCourseVideo}
+          onLoadEnrollments={rbac.loadEnrollments}
+          onRegisterStudent={rbac.registerStudent}
+          onReviewEnrollment={rbac.reviewEnrollment}
+          onRemoveEnrollment={rbac.removeEnrollment}
+          onLoadAttendance={rbac.loadAttendance}
+          onSaveAttendanceBatch={rbac.saveAttendanceBatch}
+          onLoadQuiz={rbac.loadCourseQuiz}
+          onSaveQuiz={rbac.saveCourseQuiz}
+          onLoadCertTemplate={rbac.loadCertificateTemplate}
+          onSaveCertTemplate={rbac.saveCertificateTemplate}
+          onSignOut={() => {
+            setPortalPreviewCampus(false);
+            void campus.handleSignOut();
+          }}
+          onSwitchToCampus={() => {
+            setPortalPreviewCampus(true);
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/');
+            }
+          }}
+        />
+        {campus.toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg bg-[#0F111A] dark:bg-white text-white dark:text-[#0F111A] text-xs font-medium shadow-xl border border-white/10 dark:border-black/10"
+          >
+            {campus.toast}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // 3. Learner / Trainer Sign-In Page
+  if (showLogin) {
+    return (
+      <LoginView
+        theme={campus.theme}
+        onToggleTheme={campus.toggleTheme}
+        isSigningIn={campus.isSigningIn}
+        authError={campus.authError}
+        onGoogleSignIn={campus.handleSignIn}
+        onEnterGuest={closeLoginPage}
+        onOpenOrgPortal={openOrgLoginPage}
+      />
+    );
+  }
+
+  const canBypassGateForActive = Boolean(
+    activePlayer?.program.isTrainerCourse &&
+      (rbac.isAdmin ||
+        (campus.user?.uid &&
+          activePlayer.program.trainerCourse?.trainerUid === campus.user.uid))
+  );
+
+  // 4. Learner / Trainer / Admin Virtual Campus
+  return (
+    <div className="min-h-screen flex bg-[#F6F7FB] dark:bg-[#0D0E14] text-[#0F111A] dark:text-[#F1F3F9]">
+      <CampusSidebar
+        activeSection={activeSection}
+        onSelect={handleNavigate}
+        profile={campus.profile}
+        isCloudActive={campus.isCloudActive}
+        isSigningIn={campus.isSigningIn}
+        onSignIn={openLoginPage}
+        onSignOut={campus.handleSignOut}
+        theme={campus.theme}
+        onToggleTheme={campus.toggleTheme}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        certificatesCount={campus.certificates.length}
+        isAdmin={rbac.isAdmin}
+        trainerStatus={rbac.trainerStatus}
+        pendingApplicationsCount={rbac.pendingApplicationsCount}
+        onOpenOrgPortal={() => {
+          if (rbac.isOrgOwner) {
+            setPortalPreviewCampus(false);
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/org');
+            }
+          } else {
+            openOrgLoginPage();
+          }
+        }}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Single-Row Top Header */}
+        <header className="sticky top-0 z-30 h-16 px-4 sm:px-8 flex items-center justify-between gap-6 bg-[#F6F7FB]/85 dark:bg-[#0D0E14]/85 backdrop-blur-md border-b border-slate-200 dark:border-[#222536]">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-[#191C2B] shrink-0"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <p className="text-sm font-medium text-[#0F111A] dark:text-white truncate">
+              {headerBreadcrumb}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {!activePlayer && (
+              <button
+                onClick={() =>
+                  handleOpenLesson(enrichedBuiltInPrograms[0], defaultResumeLesson)
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Resume lesson</span>
+              </button>
+            )}
+          </div>
+        </header>
+
+        {/* Main Viewport */}
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-8 pt-6 sm:pt-8">
+          {activePlayer ? (
+            <LessonPlayerView
+              program={activePlayer.program}
+              lesson={activePlayer.lesson}
+              progress={campus.progress}
+              notes={campus.notes}
+              bookmarks={campus.bookmarks}
+              enrollmentStatus={
+                activePlayer.program.isTrainerCourse
+                  ? rbac.myEnrollmentStatuses[activePlayer.program.id] || 'none'
+                  : 'approved'
+              }
+              canBypassGate={canBypassGateForActive}
+              quizAttempt={campus.quizAttempts[activePlayer.program.id]}
+              onSubmitQuiz={campus.submitQuizAttempt}
+              onGoToCertificates={() => handleNavigate('certificates')}
+              onBack={() => setActivePlayer(null)}
+              onSelectLesson={handleOpenLesson}
+              onToggleComplete={campus.toggleLessonComplete}
+              onSaveExercise={campus.saveExerciseResponse}
+              onAddNote={campus.addNote}
+              onDeleteNote={campus.deleteNote}
+              onToggleBookmark={campus.toggleBookmark}
+              onEnrollCourse={rbac.selfEnrollInCourse}
+              isLoadingTrainerVideos={loadingTrainerVideos}
+              showToast={campus.showToast}
+            />
+          ) : activeSection === 'home' ? (
+            <HomeView
+              profile={campus.profile}
+              programs={allPrograms}
+              completedLessonsCount={campus.completedLessonsCount}
+              totalLessonsCount={campus.totalLessonsCount}
+              totalLearningMinutes={campus.totalLearningMinutes}
+              certificatesCount={campus.certificates.length}
+              totalXp={campus.totalXp}
+              getProgramProgress={getUnifiedProgramProgress}
+              onOpenLesson={handleOpenLesson}
+              onOpenTrainerCourse={handleOpenTrainerCourse}
+              onNavigate={handleNavigate}
+              rsvps={campus.rsvps}
+              onToggleRsvp={campus.toggleEventRsvp}
+              theme={campus.theme}
+            />
+          ) : activeSection === 'programs' ? (
+            <ProgramsView
+              programs={allPrograms}
+              getProgramProgress={getUnifiedProgramProgress}
+              bookmarks={campus.bookmarks}
+              enrollmentStatuses={rbac.myEnrollmentStatuses}
+              onToggleBookmark={campus.toggleBookmark}
+              onOpenLesson={handleOpenLesson}
+              onOpenTrainerCourse={handleOpenTrainerCourse}
+              onEnrollCourse={rbac.selfEnrollInCourse}
+            />
+          ) : activeSection === 'events' ? (
+            <EventsView
+              rsvps={campus.rsvps}
+              onToggleRsvp={campus.toggleEventRsvp}
+              onOpenLesson={handleOpenLesson}
+              showToast={campus.showToast}
+            />
+          ) : activeSection === 'community' ? (
+            <CommunityView
+              posts={campus.communityPosts}
+              likedPostIds={campus.likedPostIds}
+              isCloudActive={campus.isCloudActive}
+              onSignIn={openLoginPage}
+              onCreatePost={campus.createCommunityPost}
+              onToggleLike={campus.togglePostLike}
+              onLoadComments={campus.loadComments}
+              onAddComment={campus.addComment}
+            />
+          ) : activeSection === 'toolkit' ? (
+            <ToolkitView
+              bookmarks={campus.bookmarks}
+              onToggleBookmark={campus.toggleBookmark}
+              showToast={campus.showToast}
+            />
+          ) : activeSection === 'certificates' ? (
+            <CertificatesView
+              programs={allPrograms}
+              certificates={campus.certificates}
+              quizAttempts={campus.quizAttempts}
+              getProgramProgress={getUnifiedProgramProgress}
+              onOpenLesson={handleOpenLesson}
+              showToast={campus.showToast}
+            />
+          ) : activeSection === 'trainer' ? (
+            <TrainerStudioView
+              isSignedIn={campus.isCloudActive}
+              onSignIn={openLoginPage}
+              application={rbac.myApplication}
+              myCourses={rbac.myCourses}
+              onSubmitApplication={rbac.submitApplication}
+              onCreateCourse={rbac.createCourse}
+              onDeleteCourse={rbac.deleteCourse}
+              onLoadVideos={rbac.loadCourseVideos}
+              onAddVideo={rbac.addCourseVideo}
+              onDeleteVideo={rbac.deleteCourseVideo}
+              onLoadEnrollments={rbac.loadEnrollments}
+              onRegisterStudent={rbac.registerStudent}
+              onReviewEnrollment={rbac.reviewEnrollment}
+              onRemoveEnrollment={rbac.removeEnrollment}
+              onLoadAttendance={rbac.loadAttendance}
+              onSaveAttendanceBatch={rbac.saveAttendanceBatch}
+              onLoadQuiz={rbac.loadCourseQuiz}
+              onSaveQuiz={rbac.saveCourseQuiz}
+              onLoadCertTemplate={rbac.loadCertificateTemplate}
+              onSaveCertTemplate={rbac.saveCertificateTemplate}
+            />
+          ) : activeSection === 'admin' ? (
+            <AdminPanelView
+              isAdmin={rbac.isAdmin}
+              applications={rbac.allApplications}
+              organizations={rbac.allOrganizations}
+              courses={rbac.adminAllCourses}
+              onReviewApplication={rbac.reviewApplication}
+              onReviewOrganization={rbac.reviewOrganizationStatus}
+              onDeleteCourse={rbac.deleteCourse}
+            />
+          ) : (
+            <TeamAnalyticsView theme={campus.theme} />
+          )}
+        </main>
+      </div>
+
+      {/* Transient Feedback Toast */}
+      {campus.toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg bg-[#0F111A] dark:bg-white text-white dark:text-[#0F111A] text-xs font-medium shadow-xl border border-white/10 dark:border-black/10"
+        >
+          {campus.toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <CampusShell />
+    </ErrorBoundary>
+  );
+}
