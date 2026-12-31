@@ -1026,6 +1026,59 @@ export function useTrainerAdmin(
     [user, isVerified, showToast]
   );
 
+  const updateCourse = useCallback(
+    async (
+      courseId: string,
+      input: {
+        title: string;
+        trainerName: string;
+        track: TrackName;
+        level: TrainerCourse['level'];
+        description: string;
+        scheduleLabel: string;
+        status: 'active' | 'draft';
+      }
+    ): Promise<boolean> => {
+      if (!user || !isVerified) return false;
+      const cleanTitle = input.title.trim().slice(0, 140);
+      const cleanTrainer = input.trainerName.trim().slice(0, 100);
+      const cleanTrack = input.track.trim().slice(0, 60);
+      const cleanDesc = input.description.trim().slice(0, 1500);
+      const cleanSchedule = input.scheduleLabel.trim().slice(0, 80);
+
+      if (
+        cleanTitle.length < 3 ||
+        cleanTrainer.length < 1 ||
+        cleanTrack.length < 2 ||
+        cleanDesc.length < 10 ||
+        cleanSchedule.length < 2
+      ) {
+        showToast('Please fill in all required course fields');
+        return false;
+      }
+
+      const ref = doc(db, 'trainerCourses', courseId);
+      try {
+        await updateDoc(ref, {
+          title: cleanTitle,
+          trainerName: cleanTrainer,
+          track: cleanTrack,
+          level: input.level,
+          description: cleanDesc,
+          scheduleLabel: cleanSchedule,
+          status: input.status === 'draft' ? 'draft' : 'active',
+          updatedAt: serverTimestamp(),
+        });
+        showToast('Course details updated');
+        return true;
+      } catch (error) {
+        showToast('Could not update course details');
+        return false;
+      }
+    },
+    [user, isVerified, showToast]
+  );
+
   const deleteCourse = useCallback(
     async (courseId: string) => {
       if (!user || !canAuthorCourses) return false;
@@ -1146,6 +1199,72 @@ export function useTrainerAdmin(
       }
     },
     [user, canAuthorCourses, myCourses, showToast]
+  );
+
+  const updateCourseVideo = useCallback(
+    async (
+      courseId: string,
+      videoId: string,
+      input: {
+        sessionDate: string;
+        title: string;
+        contentType: 'video' | 'text';
+        videoUrl?: string;
+        textContent?: string;
+        notes?: string;
+        transcript?: string;
+      }
+    ): Promise<boolean> => {
+      if (!user || !isVerified) return false;
+      const contentType: 'video' | 'text' = input.contentType === 'text' ? 'text' : 'video';
+      const cleanTitle = input.title.trim().slice(0, 140);
+      const cleanUrl = (input.videoUrl || '').trim().slice(0, 500);
+      const cleanText = (input.textContent || '').trim().slice(0, 120000);
+      const wordCount = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
+
+      if (cleanTitle.length < 2) {
+        showToast('Enter a lesson title');
+        return false;
+      }
+      if (contentType === 'video' && !cleanUrl.startsWith('https://')) {
+        showToast('Video URL must start with https://');
+        return false;
+      }
+      if (contentType === 'text' && (cleanText.length < 5 || wordCount > 10000)) {
+        showToast('Text lesson must be between 5 characters and 10,000 words');
+        return false;
+      }
+
+      const ref = doc(db, 'trainerCourses', courseId, 'videos', videoId);
+      const payload: Record<string, unknown> = {
+        sessionDate: input.sessionDate,
+        title: cleanTitle,
+        contentType,
+        updatedAt: serverTimestamp(),
+      };
+      if (contentType === 'video') {
+        payload.videoUrl = cleanUrl;
+        payload.textContent = deleteField();
+        payload.transcript = input.transcript?.trim()
+          ? input.transcript.trim().slice(0, 12000)
+          : deleteField();
+      } else {
+        payload.textContent = cleanText;
+        payload.transcript = deleteField();
+        payload.videoUrl = cleanUrl.startsWith('https://') ? cleanUrl : deleteField();
+      }
+      payload.notes = input.notes?.trim() ? input.notes.trim().slice(0, 1000) : deleteField();
+
+      try {
+        await updateDoc(ref, payload);
+        showToast('Lesson updated');
+        return true;
+      } catch {
+        showToast('Could not update lesson');
+        return false;
+      }
+    },
+    [user, isVerified, showToast]
   );
 
   const deleteCourseVideo = useCallback(
@@ -1583,10 +1702,12 @@ export function useTrainerAdmin(
     submitApplication,
     reviewApplication,
     createCourse,
+    updateCourse,
     assignCourseToOrg,
     deleteCourse,
     loadCourseVideos,
     addCourseVideo,
+    updateCourseVideo,
     deleteCourseVideo,
     loadEnrollments,
     registerStudent,

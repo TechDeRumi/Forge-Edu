@@ -477,9 +477,11 @@ function CampusShell() {
           onUpdateOrgTrainerStatus={rbac.updateOrgTrainerStatus}
           onDeleteOrgTrainer={rbac.deleteOrgTrainer}
           onCreateCourse={rbac.createCourse}
+          onUpdateCourse={rbac.updateCourse}
           onDeleteCourse={rbac.deleteCourse}
           onLoadVideos={rbac.loadCourseVideos}
           onAddVideo={rbac.addCourseVideo}
+          onUpdateVideo={rbac.updateCourseVideo}
           onDeleteVideo={rbac.deleteCourseVideo}
           onLoadEnrollments={rbac.loadEnrollments}
           onRegisterStudent={rbac.registerStudent}
@@ -804,10 +806,12 @@ function CampusShell() {
               assignedOrgs={rbac.assignedOrgs}
               onSubmitApplication={rbac.submitApplication}
               onCreateCourse={rbac.createCourse}
+              onUpdateCourse={rbac.updateCourse}
               onAssignCourseToOrg={rbac.assignCourseToOrg}
               onDeleteCourse={rbac.deleteCourse}
               onLoadVideos={rbac.loadCourseVideos}
               onAddVideo={rbac.addCourseVideo}
+              onUpdateVideo={rbac.updateCourseVideo}
               onDeleteVideo={rbac.deleteCourseVideo}
               onLoadEnrollments={rbac.loadEnrollments}
               onRegisterStudent={rbac.registerStudent}
@@ -829,6 +833,7 @@ function CampusShell() {
               courses={rbac.adminAllCourses}
               onReviewApplication={rbac.reviewApplication}
               onReviewOrganization={rbac.reviewOrganizationStatus}
+              onUpdateCourse={rbac.updateCourse}
               onDeleteCourse={rbac.deleteCourse}
               liveEventsProps={buildLiveEventsProps(live.liveEvents)}
             />

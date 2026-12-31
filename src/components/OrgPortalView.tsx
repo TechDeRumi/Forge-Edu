@@ -48,6 +48,8 @@ import { CreateLiveEventInput, StreamServerConfig } from '../hooks/useLiveEvents
 import { CertificateDesigner } from './CertificateDesigner';
 import { QuizBuilder } from './CourseQuizPanel';
 import { LiveEventsManager } from './LiveEventsManager';
+import { CourseDetailsUpdate, EditCourseModal } from './EditCourseModal';
+import { EditLessonModal, LessonDetailsUpdate } from './EditLessonModal';
 
 interface OrgPortalViewProps {
   organization: OrganizationProfile;
@@ -91,6 +93,7 @@ interface OrgPortalViewProps {
     trainerNameOverride?: string;
     useOrgBrand?: boolean;
   }) => Promise<string | null | void>;
+  onUpdateCourse?: (courseId: string, input: CourseDetailsUpdate) => Promise<boolean | void>;
   onDeleteCourse: (courseId: string) => Promise<boolean | void>;
   onLoadVideos: (courseId: string) => Promise<CourseVideo[]>;
   onAddVideo: (
@@ -104,6 +107,11 @@ interface OrgPortalViewProps {
       notes?: string;
       transcript?: string;
     }
+  ) => Promise<boolean | void>;
+  onUpdateVideo?: (
+    courseId: string,
+    videoId: string,
+    input: LessonDetailsUpdate
   ) => Promise<boolean | void>;
   onDeleteVideo: (courseId: string, videoId: string) => Promise<boolean | void>;
   onLoadEnrollments: (course: TrainerCourse) => Promise<CourseEnrollment[]>;
@@ -190,9 +198,11 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
   onUpdateOrgTrainerStatus,
   onDeleteOrgTrainer,
   onCreateCourse,
+  onUpdateCourse,
   onDeleteCourse,
   onLoadVideos,
   onAddVideo,
+  onUpdateVideo,
   onDeleteVideo,
   onLoadEnrollments,
   onRegisterStudent,
@@ -246,6 +256,8 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
 
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [courseTab, setCourseTab] = useState<CourseSubTab>('videos');
+  const [editingCourse, setEditingCourse] = useState<TrainerCourse | null>(null);
+  const [editingLesson, setEditingLesson] = useState<CourseVideo | null>(null);
 
   const [videos, setVideos] = useState<CourseVideo[]>([]);
   const [enrollments, setEnrollments] = useState<CourseEnrollment[]>([]);
@@ -1083,13 +1095,24 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                           </p>
                           <h2 className="font-display text-xl font-bold mt-0.5">{activeCourse.title}</h2>
                         </div>
-                        <button
-                          onClick={() => void onDeleteCourse(activeCourse.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 self-start sm:self-auto"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                          {onUpdateCourse && (
+                            <button
+                              onClick={() => setEditingCourse(activeCourse)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-[#0F111A] dark:text-white hover:border-[#5045C8] whitespace-nowrap"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Edit details</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => void onDeleteCourse(activeCourse.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#222536] overflow-x-auto">
@@ -1330,16 +1353,27 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                                         </a>
                                       )}
                                     </div>
-                                    <button
-                                      onClick={async () => {
-                                        await onDeleteVideo(activeCourse.id, v.id);
-                                        setVideos((prev) => prev.filter((item) => item.id !== v.id));
-                                      }}
-                                      aria-label={isText ? 'Delete text lesson' : 'Delete video lesson'}
-                                      className="p-1.5 text-slate-400 hover:text-rose-500"
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </button>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {onUpdateVideo && (
+                                        <button
+                                          onClick={() => setEditingLesson(v)}
+                                          aria-label={isText ? 'Edit text lesson' : 'Edit video lesson'}
+                                          className="p-1.5 text-slate-400 hover:text-[#5045C8] dark:hover:text-[#BDC845]"
+                                        >
+                                          <Pencil className="w-4 h-4" />
+                                        </button>
+                                      )}
+                                      <button
+                                        onClick={async () => {
+                                          await onDeleteVideo(activeCourse.id, v.id);
+                                          setVideos((prev) => prev.filter((item) => item.id !== v.id));
+                                        }}
+                                        aria-label={isText ? 'Delete text lesson' : 'Delete video lesson'}
+                                        className="p-1.5 text-slate-400 hover:text-rose-500"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </div>
                                   </div>
                                 );
                               })
@@ -1755,6 +1789,28 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
           )}
         </main>
       </div>
+
+      {onUpdateCourse && (
+        <EditCourseModal
+          course={editingCourse}
+          onClose={() => setEditingCourse(null)}
+          onSave={onUpdateCourse}
+        />
+      )}
+
+      {onUpdateVideo && activeCourse && (
+        <EditLessonModal
+          lesson={editingLesson}
+          onClose={() => setEditingLesson(null)}
+          onSave={async (videoId, input) => {
+            const ok = await onUpdateVideo(activeCourse.id, videoId, input);
+            if (ok !== false) {
+              setVideos(await onLoadVideos(activeCourse.id));
+            }
+            return ok;
+          }}
+        />
+      )}
     </div>
   );
 };

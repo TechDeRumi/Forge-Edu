@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
+  Pencil,
   RotateCcw,
   ShieldCheck,
   Trash2,
@@ -19,6 +20,7 @@ import {
 import { ADMIN_EMAIL } from '../hooks/useTrainerAdmin';
 import { CreateLiveEventInput, StreamServerConfig } from '../hooks/useLiveEvents';
 import { LiveEventsManager } from './LiveEventsManager';
+import { CourseDetailsUpdate, EditCourseModal } from './EditCourseModal';
 
 interface AdminPanelViewProps {
   isAdmin: boolean;
@@ -34,6 +36,7 @@ interface AdminPanelViewProps {
     orgId: string,
     status: 'pending' | 'active' | 'verified' | 'suspended' | 'rejected'
   ) => Promise<boolean | void>;
+  onUpdateCourse?: (courseId: string, input: CourseDetailsUpdate) => Promise<boolean | void>;
   onDeleteCourse: (courseId: string) => Promise<boolean | void>;
   liveEventsProps?: {
     events: LiveEvent[];
@@ -89,6 +92,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   courses,
   onReviewApplication,
   onReviewOrganization,
+  onUpdateCourse,
   onDeleteCourse,
   liveEventsProps,
 }) => {
@@ -96,6 +100,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [orgFilter, setOrgFilter] = useState<OrgFilter>('all');
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [editingCourse, setEditingCourse] = useState<TrainerCourse | null>(null);
 
   const counts = useMemo(() => {
     return {
@@ -546,19 +551,38 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     {c.status}
                   </td>
                   <td className="py-3.5 px-6 text-right">
-                    <button
-                      onClick={() => onDeleteCourse(c.id)}
-                      aria-label={`Remove ${c.title}`}
-                      className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="inline-flex items-center gap-1">
+                      {onUpdateCourse && (
+                        <button
+                          onClick={() => setEditingCourse(c)}
+                          aria-label={`Edit ${c.title}`}
+                          className="p-1.5 text-slate-400 hover:text-[#5045C8] dark:hover:text-[#BDC845] transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => onDeleteCourse(c.id)}
+                        aria-label={`Remove ${c.title}`}
+                        className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+
+      {onUpdateCourse && (
+        <EditCourseModal
+          course={editingCourse}
+          onClose={() => setEditingCourse(null)}
+          onSave={onUpdateCourse}
+        />
       )}
     </div>
   );
