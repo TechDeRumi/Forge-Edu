@@ -31,13 +31,13 @@ export const PROGRAMS: Program[] = [
     track: 'AI Strategy',
     partnerLabel: 'Joint Tech Credential Track',
     level: 'Leadership',
-    durationLabel: '6 AI lessons · 26m',
+    durationLabel: '6 AI lessons · 6m',
     instructor: 'Elena Morales',
     instructorRole: 'Co-Founder & AI Strategy Director',
     image: IMAGES.aiInnovation,
     heroImage: IMAGES.hero,
     description:
-      'Build practical AI judgment around generative AI, clear prompting, workflow redesign, and team adoption through short 4–5 minute AI trainer videos.',
+      'Build practical AI judgment around generative AI, clear prompting, workflow redesign, and team adoption through quick 1-minute AI trainer videos.',
     outcome: 'Ship an actionable 90-day AI transformation roadmap for your team.',
     modules: [
       {
@@ -49,8 +49,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-1-1',
             title: 'Strategic Fundamentals of Generative AI',
-            durationSec: 270,
-            durationLabel: '4:30',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -69,9 +69,9 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Most teams stall with AI because they pick flashy demos instead of one simple weekly task.' },
-              { timeSec: 70, label: '01:10', text: 'Start with work that takes a long time to write, but only a couple minutes to review.' },
-              { timeSec: 145, label: '02:25', text: 'Clear context beats clever prompts. Always tell the AI who the reader is and what facts to use.' },
-              { timeSec: 215, label: '03:35', text: 'Pick one low-risk draft step to test this week and check the output before sharing it.' },
+              { timeSec: 15, label: '00:15', text: 'Start with work that takes a long time to write, but only a couple minutes to review.' },
+              { timeSec: 30, label: '00:30', text: 'Clear context beats clever prompts. Always tell the AI who the reader is and what facts to use.' },
+              { timeSec: 45, label: '00:45', text: 'Pick one low-risk draft step to test this week and check the output before sharing it.' },
             ],
             resources: [
               {
@@ -89,8 +89,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-1-2',
             title: 'Structured Prompt Architecture for Business',
-            durationSec: 285,
-            durationLabel: '4:45',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -109,9 +109,9 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Think of a prompt as a short brief for a fast new teammate.' },
-              { timeSec: 75, label: '01:15', text: 'Include five simple parts: role, goal, context, rules, and the exact output format you want.' },
-              { timeSec: 150, label: '02:30', text: 'When answers feel generic, add one real example from your own past work.' },
-              { timeSec: 225, label: '03:45', text: 'Save your best prompts in one shared document so the whole team benefits.' },
+              { timeSec: 15, label: '00:15', text: 'Include five simple parts: role, goal, context, rules, and the exact output format you want.' },
+              { timeSec: 30, label: '00:30', text: 'When answers feel generic, add one real example from your own past work.' },
+              { timeSec: 45, label: '00:45', text: 'Save your best prompts in one shared document so the whole team benefits.' },
             ],
             resources: [
               {
@@ -124,8 +124,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-1-3',
             title: 'Avoiding Over-Reliance & Hallucination Traps',
-            durationSec: 240,
-            durationLabel: '4:00',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -144,8 +144,8 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'AI writes smoothly even when it guesses, so always build a quick review step.' },
-              { timeSec: 85, label: '01:25', text: 'Check every number, date, and name against your real source document before sharing.' },
-              { timeSec: 170, label: '02:50', text: 'Ask the AI to list any weak assumptions, then have a human approve the final draft.' },
+              { timeSec: 20, label: '00:20', text: 'Check every number, date, and name against your real source document before sharing.' },
+              { timeSec: 40, label: '00:40', text: 'Ask the AI to list any weak assumptions, then have a human approve the final draft.' },
             ],
             resources: [
               {
@@ -166,8 +166,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-2-1',
             title: 'From Individual Speed to Team Process Redesign',
-            durationSec: 270,
-            durationLabel: '4:30',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -186,8 +186,8 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Saving ten minutes on one email is nice, but removing a two-day handoff delay changes a whole team.' },
-              { timeSec: 95, label: '01:35', text: 'Capture notes in one simple template so the next team gets everything they need right away.' },
-              { timeSec: 190, label: '03:10', text: 'Measure real time saved over two weeks with three teammates before rolling it out wider.' },
+              { timeSec: 20, label: '00:20', text: 'Capture notes in one simple template so the next team gets everything they need right away.' },
+              { timeSec: 40, label: '00:40', text: 'Measure real time saved over two weeks with three teammates before rolling it out wider.' },
             ],
             resources: [
               {
@@ -200,8 +200,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-2-2',
             title: 'Decision Intelligence & Scenario Modeling',
-            durationSec: 255,
-            durationLabel: '4:15',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -220,8 +220,8 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Use AI to challenge your idea, not just agree with it.' },
-              { timeSec: 85, label: '01:25', text: 'Ask for the top three risks a skeptical customer, finance lead, or lawyer would raise.' },
-              { timeSec: 175, label: '02:55', text: 'Compare a simple best case, base case, and downside case before committing budget.' },
+              { timeSec: 20, label: '00:20', text: 'Ask for the top three risks a skeptical customer, finance lead, or lawyer would raise.' },
+              { timeSec: 40, label: '00:40', text: 'Compare a simple best case, base case, and downside case before committing budget.' },
             ],
             resources: [
               {
@@ -242,8 +242,8 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-3-1',
             title: 'Building Your 90-Day AI Rollout Plan',
-            durationSec: 270,
-            durationLabel: '4:30',
+            durationSec: 60,
+            durationLabel: '1:00',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
@@ -262,8 +262,8 @@ export const PROGRAMS: Program[] = [
             isAiTrainerLesson: true,
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Real adoption grows from small wins shared by teammates, not big slide decks.' },
-              { timeSec: 95, label: '01:35', text: 'In your first thirty days, run two simple pilots and collect honest feedback.' },
-              { timeSec: 190, label: '03:10', text: 'By day sixty share your templates, and by day ninety track hours saved every month.' },
+              { timeSec: 20, label: '00:20', text: 'In your first thirty days, run two simple pilots and collect honest feedback.' },
+              { timeSec: 40, label: '00:40', text: 'By day sixty share your templates, and by day ninety track hours saved every month.' },
             ],
             resources: [
               {
