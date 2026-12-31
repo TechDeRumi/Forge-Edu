@@ -58,6 +58,8 @@ export const QuizBuilder: React.FC<QuizBuilderProps> = ({
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [genSuccess, setGenSuccess] = useState<string | null>(null);
+  const [aiNotes, setAiNotes] = useState('');
 
   useEffect(() => {
     setTitle(initialQuiz?.title || `${courseTitle} Verification Quiz`);
@@ -70,11 +72,17 @@ export const QuizBuilder: React.FC<QuizBuilderProps> = ({
   const handleGenerateAiQuiz = async () => {
     setGenerating(true);
     setGenError(null);
+    setGenSuccess(null);
     try {
       const resp = await fetch('/api/quiz/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ courseTitle, track, description }),
+        body: JSON.stringify({
+          courseTitle,
+          track,
+          description,
+          notes: aiNotes.trim() || undefined,
+        }),
       });
       const payload = (await resp.json().catch(() => ({}))) as {
         questions?: QuizQuestion[];
@@ -84,6 +92,9 @@ export const QuizBuilder: React.FC<QuizBuilderProps> = ({
         throw new Error(payload.error || 'Could not generate quiz draft.');
       }
       setQuestions(payload.questions);
+      setGenSuccess(
+        `Drafted ${payload.questions.length} questions. Review them below and click Save quiz.`
+      );
     } catch (err) {
       setGenError(err instanceof Error ? err.message : 'Quiz generation failed.');
     } finally {
@@ -139,12 +150,31 @@ export const QuizBuilder: React.FC<QuizBuilderProps> = ({
             ) : (
               <Sparkles className="w-3.5 h-3.5" />
             )}
-            <span>{generating ? 'Generating...' : 'Auto-draft with AI'}</span>
+            <span>{generating ? 'Drafting quiz...' : 'Auto-draft with AI'}</span>
           </button>
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
+            Optional lesson notes or key topics for AI quiz
+          </label>
+          <textarea
+            rows={2}
+            maxLength={3000}
+            value={aiNotes}
+            onChange={(e) => setAiNotes(e.target.value)}
+            placeholder="Paste key topics, rules, or summary text so the AI creates targeted questions..."
+            className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-xs focus:outline-none focus:border-[#5045C8]"
+          />
         </div>
 
         {genError && (
           <p className="text-xs text-rose-600 dark:text-rose-400">{genError}</p>
+        )}
+        {genSuccess && (
+          <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+            {genSuccess}
+          </p>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">

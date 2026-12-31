@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Menu, Play } from 'lucide-react';
+import { Menu, Play, ShieldCheck } from 'lucide-react';
 import { PROGRAMS } from './data/curriculum';
 import { BUILT_IN_QUIZZES, getDefaultCertificateTemplate } from './data/quizzes';
 import { useCampusData } from './hooks/useCampusData';
@@ -213,16 +213,16 @@ function CampusShell() {
     }
   }, [campus.isCloudActive, showLogin]);
 
-  // Once an org owner signs in & profile loads, route straight into OrgPortalView (NO learner dashboard)
+  // Once an org owner signs in & profile loads, route straight into OrgPortalView or status screen (NO learner dashboard)
   useEffect(() => {
-    if (campus.isCloudActive && rbac.orgLoaded && rbac.isOrgOwner && showOrgLogin) {
+    if (campus.isCloudActive && rbac.orgLoaded && rbac.hasOrgProfile && showOrgLogin) {
       setShowOrgLogin(false);
       setPortalPreviewCampus(false);
       if (typeof window !== 'undefined' && window.location.pathname !== '/org') {
         window.history.pushState(null, '', '/org');
       }
     }
-  }, [campus.isCloudActive, rbac.orgLoaded, rbac.isOrgOwner, showOrgLogin]);
+  }, [campus.isCloudActive, rbac.orgLoaded, rbac.hasOrgProfile, showOrgLogin]);
 
   const handleOpenLesson = (program: Program, lesson: Lesson) => {
     setActivePlayer({ program, lesson });
@@ -367,7 +367,7 @@ function CampusShell() {
   ]);
 
   // 1. Dedicated School / Company Registration & Login Page
-  if (showOrgLogin && !(campus.isCloudActive && rbac.isOrgOwner)) {
+  if (showOrgLogin && !(campus.isCloudActive && rbac.hasOrgProfile)) {
     return (
       <OrgLoginView
         theme={campus.theme}
@@ -401,7 +401,69 @@ function CampusShell() {
     );
   }
 
-  // 2. Dedicated School / Company Portal (NO learner dashboard!)
+  // 2a. Pending / Rejected / Suspended School or Company Status Screen (NO learner dashboard!)
+  if (
+    campus.isCloudActive &&
+    rbac.hasOrgProfile &&
+    rbac.organization &&
+    !rbac.isOrgOwner &&
+    !portalPreviewCampus
+  ) {
+    const org = rbac.organization;
+    const isRejected = org.status === 'rejected';
+    const isSuspended = org.status === 'suspended';
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F7FB] dark:bg-[#0D0E14] p-6">
+        <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-8 sm:p-10 text-center space-y-5">
+          <div className="w-12 h-12 rounded-xl bg-[#5045C8]/12 dark:bg-[#5045C8]/20 text-[#5045C8] dark:text-[#BDC845] flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-medium capitalize text-[#4338CA] dark:text-[#BDC845]">
+              {org.orgType} Portal · {isRejected ? 'Not Approved' : isSuspended ? 'Suspended' : 'Pending Review'}
+            </p>
+            <h1 className="font-display text-2xl font-bold text-[#0F111A] dark:text-white">
+              {org.name}
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+              {isRejected
+                ? 'Your organization registration was not approved by the Forge administrator. Reach out to safimughal08@gmail.com if you believe this is a mistake.'
+                : isSuspended
+                ? 'Your organization portal is currently suspended. Contact safimughal08@gmail.com for assistance.'
+                : 'Thanks for registering! Your account is awaiting administrator approval from safimughal08@gmail.com. Once approved, your full trainer team, course builder, and live streaming portal will unlock automatically.'}
+            </p>
+          </div>
+          <div className="text-xs font-mono text-slate-400 bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#222536] rounded-lg px-3 py-2">
+            {org.contactEmail}
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+            <button
+              onClick={() => {
+                setPortalPreviewCampus(true);
+                if (typeof window !== 'undefined') {
+                  window.history.pushState(null, '', '/');
+                }
+              }}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#191C2B]"
+            >
+              Browse public campus
+            </button>
+            <button
+              onClick={() => {
+                setPortalPreviewCampus(false);
+                void campus.handleSignOut();
+              }}
+              className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#0F111A] dark:bg-white text-white dark:text-[#0F111A] text-xs font-semibold"
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2b. Dedicated School / Company Portal (NO learner dashboard!)
   if (campus.isCloudActive && rbac.isOrgOwner && rbac.organization && !portalPreviewCampus) {
     return (
       <>
@@ -507,9 +569,9 @@ function CampusShell() {
         certificatesCount={campus.certificates.length}
         isAdmin={rbac.isAdmin}
         trainerStatus={rbac.trainerStatus}
-        pendingApplicationsCount={rbac.pendingApplicationsCount}
+        pendingApplicationsCount={rbac.pendingApprovalsCount}
         onOpenOrgPortal={() => {
-          if (rbac.isOrgOwner) {
+          if (rbac.hasOrgProfile) {
             setPortalPreviewCampus(false);
             if (typeof window !== 'undefined') {
               window.history.pushState(null, '', '/org');
@@ -536,7 +598,31 @@ function CampusShell() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            {rbac.isAdmin && (
+              <button
+                onClick={() => handleNavigate('admin')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 border ${
+                  activeSection === 'admin' && !activePlayer
+                    ? 'bg-[#0F111A] text-white border-[#0F111A] dark:bg-[#BDC845] dark:text-[#0D0E14] dark:border-[#BDC845]'
+                    : 'bg-white dark:bg-[#141622] border-slate-200 dark:border-[#2A2E42] text-[#0F111A] dark:text-white hover:border-[#5045C8]'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Admin</span>
+                {rbac.pendingApprovalsCount > 0 && (
+                  <span
+                    className={`ml-0.5 px-1.5 py-0.5 rounded font-mono text-[10px] leading-none tabular-nums ${
+                      activeSection === 'admin' && !activePlayer
+                        ? 'bg-[#BDC845] text-[#0D0E14] dark:bg-[#0D0E14] dark:text-[#BDC845]'
+                        : 'bg-amber-500/20 text-amber-700 dark:bg-[#BDC845] dark:text-[#0D0E14]'
+                    }`}
+                  >
+                    {rbac.pendingApprovalsCount}
+                  </span>
+                )}
+              </button>
+            )}
             {!activePlayer && (
               <button
                 onClick={() =>

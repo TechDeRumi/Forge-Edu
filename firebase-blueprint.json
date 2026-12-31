@@ -166,7 +166,7 @@
         "contactEmail": { "type": "string", "format": "email", "maxLength": 200 },
         "tagline": { "type": "string", "maxLength": 240 },
         "websiteUrl": { "type": "string", "maxLength": 300 },
-        "status": { "type": "string", "enum": ["active", "verified", "suspended"] },
+        "status": { "type": "string", "enum": ["pending", "active", "verified", "suspended", "rejected"] },
         "accentColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
         "certificateTitle": { "type": "string", "maxLength": 100 },
         "badgeLabel": { "type": "string", "maxLength": 60 },

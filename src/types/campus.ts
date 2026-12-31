@@ -280,7 +280,7 @@ export interface OrganizationProfile {
   contactEmail: string;
   tagline: string;
   websiteUrl?: string;
-  status: 'active' | 'verified' | 'suspended';
+  status: 'pending' | 'active' | 'verified' | 'suspended' | 'rejected';
   accentColor: string;
   certificateTitle: string;
   badgeLabel: string;

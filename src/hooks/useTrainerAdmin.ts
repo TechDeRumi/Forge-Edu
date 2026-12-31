@@ -76,6 +76,10 @@ function mapOrganization(data: Record<string, unknown>, id: string): Organizatio
         ? 'verified'
         : data.status === 'suspended'
         ? 'suspended'
+        : data.status === 'rejected'
+        ? 'rejected'
+        : data.status === 'pending'
+        ? 'pending'
         : 'active',
     accentColor: String(data.accentColor || '#5045C8'),
     certificateTitle: String(data.certificateTitle || 'Certificate of Mastery'),
@@ -292,6 +296,7 @@ export function useTrainerAdmin(
   // Verified trainer OR registered organization's own courses
   const trainerStatus: 'none' | ApplicationStatus = myApplication?.status ?? 'none';
   const isVerifiedTrainer = trainerStatus === 'approved';
+  const hasOrgProfile = Boolean(organization);
   const isOrgOwner = Boolean(
     organization && (organization.status === 'active' || organization.status === 'verified')
   );
@@ -405,6 +410,11 @@ export function useTrainerAdmin(
         showToast('Enter your school or company name');
         return false;
       }
+      const websiteUrl = input.websiteUrl?.trim().slice(0, 300) || '';
+      if (websiteUrl && !/^https:\/\/[^\s]+$/i.test(websiteUrl)) {
+        showToast('Website URL must start with https:// (or leave it empty)');
+        return false;
+      }
       const ref = doc(db, 'organizations', user.uid);
       try {
         const payload: Record<string, unknown> = {
@@ -413,7 +423,7 @@ export function useTrainerAdmin(
           orgType: input.orgType,
           contactEmail: user.email.slice(0, 200),
           tagline: input.tagline.trim().slice(0, 240),
-          status: 'active',
+          status: 'pending',
           accentColor: input.orgType === 'school' ? '#5045C8' : '#0F766E',
           certificateTitle:
             input.orgType === 'school' ? 'Official Certificate of Completion' : 'Verified Corporate Credential',
@@ -425,11 +435,11 @@ export function useTrainerAdmin(
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
-        if (input.websiteUrl?.trim()) {
-          payload.websiteUrl = input.websiteUrl.trim().slice(0, 300);
+        if (websiteUrl) {
+          payload.websiteUrl = websiteUrl;
         }
         await setDoc(ref, payload);
-        showToast(`${name} portal created`);
+        showToast(`${name} submitted for admin approval`);
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `organizations/${user.uid}`);
@@ -459,7 +469,14 @@ export function useTrainerAdmin(
         if (patch.name !== undefined) updates.name = patch.name.trim().slice(0, 120);
         if (patch.orgType !== undefined) updates.orgType = patch.orgType;
         if (patch.tagline !== undefined) updates.tagline = patch.tagline.trim().slice(0, 240);
-        if (patch.websiteUrl !== undefined) updates.websiteUrl = patch.websiteUrl.trim().slice(0, 300);
+        if (patch.websiteUrl !== undefined) {
+          const cleanUrl = patch.websiteUrl.trim().slice(0, 300);
+          if (cleanUrl && !/^https:\/\/[^\s]+$/i.test(cleanUrl)) {
+            showToast('Website URL must start with https:// (or leave it empty)');
+            return false;
+          }
+          updates.websiteUrl = cleanUrl;
+        }
         if (patch.accentColor !== undefined && /^#[0-9a-fA-F]{6}$/.test(patch.accentColor)) {
           updates.accentColor = patch.accentColor;
         }
@@ -492,14 +509,30 @@ export function useTrainerAdmin(
   );
 
   const reviewOrganizationStatus = useCallback(
-    async (orgId: string, status: 'active' | 'verified' | 'suspended') => {
-      if (!isAdmin) return false;
+    async (
+      orgId: string,
+      status: 'pending' | 'active' | 'verified' | 'suspended' | 'rejected'
+    ) => {
+      if (!isAdmin) {
+        showToast('Admin access required');
+        return false;
+      }
       try {
         await updateDoc(doc(db, 'organizations', orgId), {
           status,
           updatedAt: serverTimestamp(),
         });
-        showToast(`Organization status updated to ${status}`);
+        const label =
+          status === 'verified'
+            ? 'approved & verified'
+            : status === 'active'
+            ? 'activated'
+            : status === 'rejected'
+            ? 'rejected'
+            : status === 'suspended'
+            ? 'suspended'
+            : 're-opened for review';
+        showToast(`Organization ${label}`);
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `organizations/${orgId}`);
@@ -604,6 +637,10 @@ export function useTrainerAdmin(
         return false;
       }
       const portfolio = input.portfolioUrl?.trim().slice(0, 300) || '';
+      if (portfolio && !/^https:\/\/[^\s]+$/i.test(portfolio)) {
+        showToast('Portfolio URL must start with https:// (or leave it empty)');
+        return false;
+      }
       const exp = Math.max(0, Math.min(60, Math.round(Number(input.experienceYears) || 0)));
       const ref = doc(db, 'trainerApplications', user.uid);
 
@@ -1253,6 +1290,8 @@ export function useTrainerAdmin(
   );
 
   const pendingApplicationsCount = allApplications.filter((a) => a.status === 'pending').length;
+  const pendingOrgsCount = allOrganizations.filter((o) => o.status === 'pending').length;
+  const pendingApprovalsCount = pendingApplicationsCount + pendingOrgsCount;
 
   return {
     isAdmin,
@@ -1261,11 +1300,14 @@ export function useTrainerAdmin(
     isVerifiedTrainer,
     allApplications,
     pendingApplicationsCount,
+    pendingOrgsCount,
+    pendingApprovalsCount,
     publicCourses,
     myCourses,
     adminAllCourses,
     organization,
     orgLoaded,
+    hasOrgProfile,
     isOrgOwner,
     orgTrainers,
     allOrganizations,

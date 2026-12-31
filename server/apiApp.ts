@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 
 const getApiKey = (): string => (process.env.GEMINI_API_KEY || '').trim();
@@ -37,6 +37,16 @@ function getAudioAi(): GoogleGenAI {
 const ALLOWED_LANGUAGES = ['English', 'Urdu', 'Turkish', 'Pashto', 'Arabic'] as const;
 type AllowedLanguage = (typeof ALLOWED_LANGUAGES)[number];
 
+const ALLOWED_CERT_MIME_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+] as const;
+type AllowedCertMime = (typeof ALLOWED_CERT_MIME_TYPES)[number];
+
+const MAX_CERT_BYTES = 5 * 1024 * 1024; // 5 MB
+
 interface AskRequestBody {
   question?: unknown;
   lessonTitle?: unknown;
@@ -67,9 +77,24 @@ interface GenerateQuizBody {
   notes?: unknown;
 }
 
+interface AnalyzeCertificateBody {
+  fileBase64?: unknown;
+  mimeType?: unknown;
+  mode?: unknown;
+  courseTitle?: unknown;
+}
+
 function clampString(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
+}
+
+function sanitizeMessage(msg: string): string {
+  return msg
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, '[REDACTED]')
+    .replace(/Bearer\s+[0-9A-Za-z\-_.]{12,}/gi, 'Bearer [REDACTED]')
+    .replace(/sk-[0-9A-Za-z\-_]{16,}/g, '[REDACTED]')
+    .slice(0, 320);
 }
 
 function extractErrorDetails(err: unknown): { status: number; message: string } {
@@ -87,12 +112,82 @@ function extractErrorDetails(err: unknown): { status: number; message: string } 
     typeof record.message === 'string' && record.message.trim()
       ? record.message.trim()
       : fallback.message;
-  return { status, message: rawMsg.slice(0, 320) };
+  return { status, message: sanitizeMessage(rawMsg) };
+}
+
+function hasValidMagicBytes(buf: Buffer, mime: AllowedCertMime): boolean {
+  if (buf.length < 12) return false;
+  if (mime === 'image/png') {
+    return (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (mime === 'image/jpeg') {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mime === 'image/webp') {
+    return (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  if (mime === 'application/pdf') {
+    return buf.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  return false;
+}
+
+function normalizeHexColor(value: unknown, fallback = '#5045C8'): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toUpperCase();
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed.toUpperCase()}`;
+  return fallback;
+}
+
+// Lightweight sliding-window rate limiter per client IP
+const rateBuckets = new Map<string, number[]>();
+function createRateLimiter(bucketName: string, maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const ip = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const key = `${bucketName}:${ip}`;
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const prev = (rateBuckets.get(key) || []).filter((ts) => ts > cutoff);
+    if (prev.length >= maxRequests) {
+      const retrySec = Math.max(1, Math.ceil((prev[0] + windowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retrySec));
+      res.status(429).json({
+        error: `Too many requests. Please wait ${retrySec}s and try again.`,
+      });
+      return;
+    }
+    prev.push(now);
+    rateBuckets.set(key, prev);
+
+    // Opportunistic prune so memory stays bounded
+    if (rateBuckets.size > 5000) {
+      for (const [k, list] of rateBuckets.entries()) {
+        if (list.length === 0 || list[list.length - 1] <= cutoff) {
+          rateBuckets.delete(k);
+        }
+      }
+    }
+    next();
+  };
 }
 
 function extractYouTubeId(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const host = parsed.hostname.toLowerCase();
     if (host === 'youtu.be' || host.endsWith('.youtu.be')) {
       const id = parsed.pathname.slice(1).split('/')[0];
@@ -168,7 +263,10 @@ async function tryFetchYouTubeCaptions(
     if (!chosen?.baseUrl) return null;
 
     const parsedTrackUrl = new URL(chosen.baseUrl);
-    if (!parsedTrackUrl.hostname.toLowerCase().endsWith('youtube.com')) {
+    if (
+      parsedTrackUrl.protocol !== 'https:' ||
+      !parsedTrackUrl.hostname.toLowerCase().endsWith('youtube.com')
+    ) {
       return null;
     }
 
@@ -237,13 +335,194 @@ function parseJsonObject<T>(raw: string): T | null {
 
 export function createApiApp(): express.Express {
   const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Defense-in-depth HTTP security headers (iframe-compatible)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // Global rate limiter for API routes
+  const apiLimiter = createRateLimiter('api', 120, 60_000);
+  const aiLimiter = createRateLimiter('ai', 20, 60_000);
+  const streamLimiter = createRateLimiter('stream', 10, 60_000);
+  app.use('/api', apiLimiter);
+
+  // Larger JSON body ONLY for multimodal certificate/badge upload analysis
+  app.post(
+    '/api/certificate/analyze',
+    aiLimiter,
+    express.json({ limit: '8mb' }),
+    async (req: Request, res: Response) => {
+      if (!getApiKey()) {
+        res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+        return;
+      }
+
+      const body = (req.body || {}) as AnalyzeCertificateBody;
+      const rawMime = clampString(body.mimeType, 40).toLowerCase() as AllowedCertMime;
+      if (!ALLOWED_CERT_MIME_TYPES.includes(rawMime)) {
+        res.status(400).json({
+          error: 'Unsupported file type. Upload a PNG, JPG, WebP image, or PDF document.',
+        });
+        return;
+      }
+
+      const rawBase64 = typeof body.fileBase64 === 'string' ? body.fileBase64.trim() : '';
+      const cleanBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
+      if (!cleanBase64 || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+        res.status(400).json({ error: 'Invalid uploaded file encoding.' });
+        return;
+      }
+
+      const decoded = Buffer.from(cleanBase64, 'base64');
+      if (decoded.length === 0 || decoded.length > MAX_CERT_BYTES) {
+        res.status(400).json({ error: 'Uploaded file must be between 1 byte and 5 MB.' });
+        return;
+      }
+
+      if (!hasValidMagicBytes(decoded, rawMime)) {
+        res.status(400).json({
+          error: 'File content does not match the declared PNG, JPG, WebP, or PDF format.',
+        });
+        return;
+      }
+
+      const mode = body.mode === 'badge' ? 'badge' : 'certificate';
+      const courseTitle = clampString(body.courseTitle, 140);
+
+      const prompt = [
+        `Analyze this uploaded ${mode} carefully.`,
+        'Extract all printed details so we can auto-fill the credential designer form.',
+        courseTitle ? `Target course context: ${courseTitle}` : '',
+        'Choose the dominant brand/border color as a 6-digit hex code (#RRGGBB).',
+        'If a field is not explicitly printed on the image/document, infer a crisp, sensible value matching the issuer branding.',
+        'For issuerType, pick one of: "trainer", "school", "company", "forge".',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      try {
+        const interaction = await getAi().interactions.create({
+          model: 'gemini-helium',
+          input: [
+            {
+              type: rawMime === 'application/pdf' ? 'document' : 'image',
+              mime_type: rawMime,
+              data: cleanBase64,
+            },
+            {
+              type: 'text',
+              text: prompt,
+            },
+          ],
+          system_instruction:
+            'You are a credential design analyst. Extract accurate text, branding color, issuer, title, seal text, and signer details from uploaded certificates and digital badges.',
+          generation_config: { thinking_level: 'minimal' },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                issuerName: { type: 'string', description: 'Organization, school, company, or trainer name' },
+                issuerType: {
+                  type: 'string',
+                  enum: ['trainer', 'school', 'company', 'forge'],
+                },
+                certificateTitle: { type: 'string', description: 'Main heading/title of the certificate' },
+                badgeLabel: { type: 'string', description: 'Short badge title/designation' },
+                subtitle: { type: 'string', description: 'Citation or award statement sentence' },
+                accentColor: { type: 'string', description: 'Dominant brand hex color like #5045C8' },
+                sealText: { type: 'string', description: 'Short seal/stamp label e.g. VERIFIED 2026' },
+                signerName: { type: 'string', description: 'Name of authorizing signer if present' },
+                signerTitle: { type: 'string', description: 'Role/title of authorizing signer if present' },
+                summaryNote: { type: 'string', description: 'One short sentence summarizing what was detected' },
+              },
+              required: [
+                'issuerName',
+                'issuerType',
+                'certificateTitle',
+                'badgeLabel',
+                'subtitle',
+                'accentColor',
+                'sealText',
+                'summaryNote',
+              ],
+            },
+          },
+          store: false,
+        });
+
+        const parsed = parseJsonObject<{
+          issuerName?: string;
+          issuerType?: string;
+          certificateTitle?: string;
+          badgeLabel?: string;
+          subtitle?: string;
+          accentColor?: string;
+          sealText?: string;
+          signerName?: string;
+          signerTitle?: string;
+          summaryNote?: string;
+        }>(interaction.output_text || '');
+
+        if (!parsed) {
+          res.status(502).json({
+            error: 'Could not read details from that upload. Try a clearer image or PDF.',
+          });
+          return;
+        }
+
+        const safeIssuerType =
+          parsed.issuerType === 'school' ||
+          parsed.issuerType === 'company' ||
+          parsed.issuerType === 'trainer' ||
+          parsed.issuerType === 'forge'
+            ? parsed.issuerType
+            : 'company';
+
+        res.json({
+          extracted: {
+            issuerName: clampString(parsed.issuerName, 120),
+            issuerType: safeIssuerType,
+            certificateTitle: clampString(parsed.certificateTitle, 100),
+            badgeLabel: clampString(parsed.badgeLabel, 60),
+            subtitle: clampString(parsed.subtitle, 220),
+            accentColor: normalizeHexColor(parsed.accentColor, '#5045C8'),
+            sealText: clampString(parsed.sealText, 40),
+            signerName: clampString(parsed.signerName, 80),
+            signerTitle: clampString(parsed.signerTitle, 80),
+          },
+          summaryNote:
+            clampString(parsed.summaryNote, 220) ||
+            `Extracted ${mode} branding and text fields.`,
+        });
+      } catch (err) {
+        const { status, message } = extractErrorDetails(err);
+        console.error('Certificate analyze error:', status, message);
+        res.status(status).json({ error: message });
+      }
+    }
+  );
+
+  // Strict 1 MB limit for all other JSON API endpoints
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true, aiConfigured: Boolean(getApiKey()) });
   });
 
-  app.post('/api/ai-trainer/ask', async (req: Request, res: Response) => {
+  app.post('/api/ai-trainer/ask', aiLimiter, async (req: Request, res: Response) => {
     if (!getApiKey()) {
       res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
@@ -287,6 +566,7 @@ export function createApiApp(): express.Express {
         model: 'gemini-helium',
         input: question,
         system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'minimal' },
         store: false,
       });
 
@@ -304,7 +584,7 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.post('/api/ai-trainer/speak', async (req: Request, res: Response) => {
+  app.post('/api/ai-trainer/speak', aiLimiter, async (req: Request, res: Response) => {
     if (!getApiKey()) {
       res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
@@ -355,8 +635,8 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // Multilingual Video Translation (word-for-word) & Summary
-  app.post('/api/video/translate', async (req: Request, res: Response) => {
+  // Multilingual Video & Reading Translation (word-for-word) & Summary
+  app.post('/api/video/translate', aiLimiter, async (req: Request, res: Response) => {
     if (!getApiKey()) {
       res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
@@ -429,13 +709,6 @@ export function createApiApp(): express.Express {
       `Target language: ${rawLang}`,
       scriptInstruction,
       'You are an expert educational translator. Translate EVERY segment accurately, preserving every word, number, and meaning with zero omissions.',
-      'Return ONLY a valid JSON object matching this exact structure (no markdown fences, no extra commentary):',
-      '{',
-      '  "summary": "Clear 2-4 sentence summary in the target language",',
-      '  "keyPoints": ["Key takeaway 1", "Key takeaway 2", "Key takeaway 3", "Key takeaway 4"],',
-      '  "vocabulary": [{"term": "Original term", "meaning": "Accurate translation & brief meaning"}],',
-      '  "segments": [{"timeLabel": "00:00", "original": "Exact source text", "translated": "Faithful word-for-word translation"}]',
-      '}',
       `Lesson Title: ${title}`,
       'Source segments to translate:',
       JSON.stringify(sourceSegments),
@@ -447,6 +720,42 @@ export function createApiApp(): express.Express {
         input: prompt,
         system_instruction:
           'You produce accurate, complete word-for-word educational translations and return strict JSON only.',
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              summary: { type: 'string' },
+              keyPoints: { type: 'array', items: { type: 'string' } },
+              vocabulary: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    term: { type: 'string' },
+                    meaning: { type: 'string' },
+                  },
+                  required: ['term', 'meaning'],
+                },
+              },
+              segments: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    timeLabel: { type: 'string' },
+                    original: { type: 'string' },
+                    translated: { type: 'string' },
+                  },
+                  required: ['timeLabel', 'original', 'translated'],
+                },
+              },
+            },
+            required: ['summary', 'keyPoints', 'vocabulary', 'segments'],
+          },
+        },
         store: false,
       });
 
@@ -494,8 +803,8 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // AI-assisted Final Quiz Draft Generator for Trainers / Schools / Companies
-  app.post('/api/quiz/generate', async (req: Request, res: Response) => {
+  // Fast AI Final Quiz Draft Generator for Trainers / Schools / Companies
+  app.post('/api/quiz/generate', aiLimiter, async (req: Request, res: Response) => {
     if (!getApiKey()) {
       res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
       return;
@@ -505,7 +814,7 @@ export function createApiApp(): express.Express {
     const courseTitle = clampString(body.courseTitle, 160);
     const track = clampString(body.track, 60);
     const description = clampString(body.description, 1200);
-    const notes = clampString(body.notes, 2000);
+    const notes = clampString(body.notes, 3000);
 
     if (courseTitle.length < 2) {
       res.status(400).json({ error: 'Course title is required to generate quiz questions.' });
@@ -514,13 +823,11 @@ export function createApiApp(): express.Express {
 
     const prompt = [
       'Create a 4-question multiple choice final assessment quiz to verify practical learner mastery.',
-      'Each question must have exactly 4 distinct options and a 0-based correctIndex (0, 1, 2, or 3) plus a 1-sentence explanation.',
-      'Return ONLY a valid JSON object matching this exact schema (no markdown fences):',
-      '{"questions":[{"question":"...","options":["...","...","...","..."],"correctIndex":0,"explanation":"..."}]}',
+      'Each question must have exactly 4 distinct options, a 0-based correctIndex (0, 1, 2, or 3), and a crisp 1-sentence explanation.',
       `Course Title: ${courseTitle}`,
       track ? `Track: ${track}` : '',
       description ? `Description: ${description}` : '',
-      notes ? `Session Notes: ${notes}` : '',
+      notes ? `Lesson / Topic Notes: ${notes}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -531,6 +838,33 @@ export function createApiApp(): express.Express {
         input: prompt,
         system_instruction:
           'You design fair, clear, practical course assessment questions and return strict JSON only.',
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question: { type: 'string' },
+                    options: {
+                      type: 'array',
+                      items: { type: 'string' },
+                    },
+                    correctIndex: { type: 'integer' },
+                    explanation: { type: 'string' },
+                  },
+                  required: ['question', 'options', 'correctIndex', 'explanation'],
+                },
+              },
+            },
+            required: ['questions'],
+          },
+        },
         store: false,
       });
 
@@ -554,7 +888,7 @@ export function createApiApp(): express.Express {
           : [];
         while (opts.length < 4) opts.push(`Option ${opts.length + 1}`);
         const rawIdx = Number(q.correctIndex);
-        const correctIndex = Number.isFinite(rawIdx) && rawIdx >= 0 && rawIdx < 4 ? rawIdx : 0;
+        const correctIndex = Number.isFinite(rawIdx) && rawIdx >= 0 && rawIdx < 4 ? Math.floor(rawIdx) : 0;
         return {
           id: `q_${Date.now()}_${idx}`,
           question: String(q.question || '').trim().slice(0, 300),
@@ -626,7 +960,7 @@ export function createApiApp(): express.Express {
     res.json(getStreamProviderConfig());
   });
 
-  app.post('/api/stream/create', async (req: Request, res: Response) => {
+  app.post('/api/stream/create', streamLimiter, async (req: Request, res: Response) => {
     const title = clampString((req.body as { title?: unknown })?.title, 120) || 'Forge Live Session';
     const cfg = getStreamProviderConfig();
 
@@ -643,7 +977,7 @@ export function createApiApp(): express.Express {
         });
         if (!resp.ok) {
           const text = await resp.text();
-          res.status(resp.status).json({ error: `Livepeer error: ${text.slice(0, 200)}` });
+          res.status(resp.status).json({ error: `Livepeer error: ${sanitizeMessage(text)}` });
           return;
         }
         const data = (await resp.json()) as {
@@ -680,7 +1014,7 @@ export function createApiApp(): express.Express {
         });
         if (!resp.ok) {
           const text = await resp.text();
-          res.status(resp.status).json({ error: `Mux error: ${text.slice(0, 200)}` });
+          res.status(resp.status).json({ error: `Mux error: ${sanitizeMessage(text)}` });
           return;
         }
         const json = (await resp.json()) as {
@@ -714,7 +1048,7 @@ export function createApiApp(): express.Express {
         );
         if (!resp.ok) {
           const text = await resp.text();
-          res.status(resp.status).json({ error: `Cloudflare Stream error: ${text.slice(0, 200)}` });
+          res.status(resp.status).json({ error: `Cloudflare Stream error: ${sanitizeMessage(text)}` });
           return;
         }
         const json = (await resp.json()) as {
@@ -737,7 +1071,6 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      // Manual mode (no cloud RTMP API key configured in env yet)
       res.json({
         provider: 'manual',
         providerConfigured: Boolean(cfg.rtmpIngestBase),
@@ -753,6 +1086,22 @@ export function createApiApp(): express.Express {
       console.error('Stream create error:', status, message);
       res.status(status).json({ error: message });
     }
+  });
+
+  // Safe JSON error handler for malformed payloads / oversized bodies
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err && typeof err === 'object' && 'type' in err) {
+      const type = String((err as { type?: unknown }).type || '');
+      if (type === 'entity.too.large') {
+        res.status(413).json({ error: 'Uploaded payload is too large. Please keep files under 5 MB.' });
+        return;
+      }
+      if (type === 'entity.parse.failed') {
+        res.status(400).json({ error: 'Invalid JSON request body.' });
+        return;
+      }
+    }
+    next(err);
   });
 
   return app;

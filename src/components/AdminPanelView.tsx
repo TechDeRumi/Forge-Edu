@@ -32,7 +32,7 @@ interface AdminPanelViewProps {
   ) => Promise<boolean | void>;
   onReviewOrganization: (
     orgId: string,
-    status: 'active' | 'verified' | 'suspended'
+    status: 'pending' | 'active' | 'verified' | 'suspended' | 'rejected'
   ) => Promise<boolean | void>;
   onDeleteCourse: (courseId: string) => Promise<boolean | void>;
   liveEventsProps?: {
@@ -70,6 +70,17 @@ interface AdminPanelViewProps {
 }
 
 type AdminTab = 'pending' | 'approved' | 'rejected' | 'organizations' | 'courses' | 'live';
+type OrgFilter = 'all' | 'pending' | 'verified' | 'suspended' | 'rejected';
+
+function isSafeHttpsUrl(raw?: string): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   isAdmin,
@@ -82,6 +93,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   liveEventsProps,
 }) => {
   const [tab, setTab] = useState<AdminTab>('pending');
+  const [orgFilter, setOrgFilter] = useState<OrgFilter>('all');
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
@@ -90,8 +102,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       pending: applications.filter((a) => a.status === 'pending').length,
       approved: applications.filter((a) => a.status === 'approved').length,
       rejected: applications.filter((a) => a.status === 'rejected').length,
+      pendingOrgs: organizations.filter((o) => o.status === 'pending').length,
+      verifiedOrgs: organizations.filter(
+        (o) => o.status === 'verified' || o.status === 'active'
+      ).length,
+      suspendedOrgs: organizations.filter((o) => o.status === 'suspended').length,
+      rejectedOrgs: organizations.filter((o) => o.status === 'rejected').length,
     };
-  }, [applications]);
+  }, [applications, organizations]);
+
+  const filteredOrgs = useMemo(() => {
+    if (orgFilter === 'all') return organizations;
+    if (orgFilter === 'verified') {
+      return organizations.filter((o) => o.status === 'verified' || o.status === 'active');
+    }
+    return organizations.filter((o) => o.status === orgFilter);
+  }, [organizations, orgFilter]);
 
   const filteredApps = useMemo(() => {
     if (tab === 'courses' || tab === 'organizations' || tab === 'live') return [];
@@ -131,16 +157,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           Admin panel
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Verify trainer applications and oversee courses published across Forge.
+          Approve trainers, companies, schools, and institutions, and oversee courses & live events across Forge.
         </p>
       </div>
 
       {/* KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-[#222536] rounded-xl bg-white dark:bg-[#141622] divide-y lg:divide-y-0 divide-x divide-slate-200 dark:divide-[#222536]">
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Pending verification</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Pending trainers</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
             {counts.pending}
+          </p>
+        </div>
+        <div className="p-5 sm:p-6">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Pending orgs</p>
+          <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
+            {counts.pendingOrgs}
           </p>
         </div>
         <div className="p-5 sm:p-6">
@@ -150,15 +182,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           </p>
         </div>
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Trainer courses</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Active courses</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
             {courses.length}
-          </p>
-        </div>
-        <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Schools & Companies</p>
-          <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
-            {organizations.length}
           </p>
         </div>
       </section>
@@ -167,10 +193,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'pending', label: `Pending (${counts.pending})` },
-            { id: 'approved', label: `Verified (${counts.approved})` },
+            { id: 'pending', label: `Pending Trainers (${counts.pending})` },
+            {
+              id: 'organizations',
+              label: `Companies & Schools (${counts.pendingOrgs > 0 ? `${counts.pendingOrgs} pending` : organizations.length})`,
+            },
+            { id: 'approved', label: `Verified Trainers (${counts.approved})` },
             { id: 'rejected', label: `Rejected (${counts.rejected})` },
-            { id: 'organizations', label: `Organizations (${organizations.length})` },
             { id: 'courses', label: `All Courses (${courses.length})` },
             { id: 'live', label: `Live Events (${liveEventsProps?.events.length ?? 0})` },
           ] as const
@@ -207,65 +236,152 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           onOpenStage={liveEventsProps.onOpenStage}
         />
       ) : tab === 'organizations' ? (
-        organizations.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-[#222536] bg-white dark:bg-[#141622] p-12 text-center">
-            <p className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1">
-              No schools or companies registered yet
-            </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Institutions registered via the School & Company portal will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {organizations.map((org) => (
-              <article
-                key={org.ownerUid}
-                className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        <div className="space-y-4">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(
+              [
+                { id: 'all', label: `All (${organizations.length})` },
+                { id: 'pending', label: `Pending (${counts.pendingOrgs})` },
+                { id: 'verified', label: `Verified (${counts.verifiedOrgs})` },
+                { id: 'suspended', label: `Suspended (${counts.suspendedOrgs})` },
+                { id: 'rejected', label: `Rejected (${counts.rejectedOrgs})` },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setOrgFilter(f.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors tabular-nums ${
+                  orgFilter === f.id
+                    ? 'bg-[#0F111A] text-white dark:bg-white dark:text-[#0F111A]'
+                    : 'bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] text-slate-600 dark:text-slate-300 hover:text-[#0F111A] dark:hover:text-white'
+                }`}
               >
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
-                    {org.orgType} · {org.contactEmail}
-                  </p>
-                  <h2 className="font-display text-lg font-semibold text-[#0F111A] dark:text-white mt-0.5">
-                    {org.name}
-                  </h2>
-                  {org.tagline && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{org.tagline}</p>
-                  )}
-                  <p className="text-xs font-medium mt-2 capitalize text-[#4338CA] dark:text-[#BDC845]">
-                    Status: {org.status}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  {org.status !== 'verified' && (
-                    <button
-                      onClick={() => void onReviewOrganization(org.ownerUid, 'verified')}
-                      className="px-3.5 py-2 rounded-lg bg-[#BDC845] text-[#0D0E14] text-xs font-semibold"
-                    >
-                      Verify partner
-                    </button>
-                  )}
-                  {org.status === 'suspended' ? (
-                    <button
-                      onClick={() => void onReviewOrganization(org.ownerUid, 'active')}
-                      className="px-3.5 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium"
-                    >
-                      Activate
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => void onReviewOrganization(org.ownerUid, 'suspended')}
-                      className="px-3.5 py-2 rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 text-xs font-medium"
-                    >
-                      Suspend
-                    </button>
-                  )}
-                </div>
-              </article>
+                {f.label}
+              </button>
             ))}
           </div>
-        )
+
+          {filteredOrgs.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 dark:border-[#222536] bg-white dark:bg-[#141622] p-12 text-center">
+              <p className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1">
+                {orgFilter === 'all'
+                  ? 'No schools, companies, or institutions registered yet'
+                  : `No ${orgFilter} organizations`}
+              </p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Organizations registered via the School & Company portal appear here for your approval.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredOrgs.map((org) => {
+                const busy = busyUid === org.ownerUid;
+                const handleOrgAction = async (
+                  status: 'pending' | 'active' | 'verified' | 'suspended' | 'rejected'
+                ) => {
+                  setBusyUid(org.ownerUid);
+                  try {
+                    await onReviewOrganization(org.ownerUid, status);
+                  } finally {
+                    setBusyUid(null);
+                  }
+                };
+                return (
+                  <article
+                    key={org.ownerUid}
+                    className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
+                        {org.orgType} · <span className="font-mono normal-case">{org.contactEmail}</span>
+                      </p>
+                      <h2 className="font-display text-lg font-semibold text-[#0F111A] dark:text-white mt-0.5">
+                        {org.name}
+                      </h2>
+                      {org.tagline && (
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{org.tagline}</p>
+                      )}
+                      <div className="flex items-center gap-3 mt-2 flex-wrap">
+                        <span
+                          className={`text-xs font-medium capitalize ${
+                            org.status === 'verified' || org.status === 'active'
+                              ? 'text-[#5C6400] dark:text-[#BDC845]'
+                              : org.status === 'pending'
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {org.status === 'pending'
+                            ? 'Pending approval'
+                            : org.status === 'verified'
+                            ? 'Verified partner'
+                            : org.status === 'active'
+                            ? 'Active partner'
+                            : org.status === 'rejected'
+                            ? 'Rejected'
+                            : 'Suspended'}
+                        </span>
+                        {isSafeHttpsUrl(org.websiteUrl) && (
+                          <a
+                            href={org.websiteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#4338CA] dark:text-[#A5B4FC] hover:underline"
+                          >
+                            <span>Website</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {org.status !== 'verified' && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void handleOrgAction('verified')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#BDC845] hover:bg-[#b0ba3f] text-[#0D0E14] text-xs font-semibold disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve & verify</span>
+                        </button>
+                      )}
+                      {org.status === 'pending' && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void handleOrgAction('rejected')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-medium disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      )}
+                      {(org.status === 'verified' || org.status === 'active') && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void handleOrgAction('suspended')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-medium disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Suspend</span>
+                        </button>
+                      )}
+                      {(org.status === 'rejected' || org.status === 'suspended') && (
+                        <button
+                          disabled={busy}
+                          onClick={() => void handleOrgAction('pending')}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#191C2B] disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Re-open</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       ) : tab !== 'courses' ? (
         filteredApps.length === 0 ? (
           <div className="rounded-xl border border-slate-200 dark:border-[#222536] bg-white dark:bg-[#141622] p-12 text-center">
@@ -320,7 +436,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     {app.bio}
                   </p>
 
-                  {app.portfolioUrl && (
+                  {isSafeHttpsUrl(app.portfolioUrl) && (
                     <a
                       href={app.portfolioUrl}
                       target="_blank"

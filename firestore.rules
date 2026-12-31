@@ -273,9 +273,9 @@ service cloud.firestore {
         && data.contactEmail.size() >= 3
         && data.contactEmail.size() <= 200
         && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240))
-        && (!('websiteUrl' in data) || (data.websiteUrl is string && data.websiteUrl.size() <= 300))
+        && (!('websiteUrl' in data) || data.websiteUrl == '' || isValidHttpsUrl(data.websiteUrl))
         && data.status is string
-        && data.status in ['active', 'verified', 'suspended']
+        && data.status in ['pending', 'active', 'verified', 'suspended', 'rejected']
         && isValidHexColor(data.accentColor)
         && (!('certificateTitle' in data) || (data.certificateTitle is string && data.certificateTitle.size() <= 100))
         && (!('badgeLabel' in data) || (data.badgeLabel is string && data.badgeLabel.size() <= 60))
@@ -324,7 +324,7 @@ service cloud.firestore {
         && data.bio is string
         && data.bio.size() >= 10
         && data.bio.size() <= 1200
-        && (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300))
+        && (!('portfolioUrl' in data) || data.portfolioUrl == '' || isValidHttpsUrl(data.portfolioUrl))
         && data.status is string
         && data.status in ['pending', 'approved', 'rejected']
         && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 500))
@@ -727,7 +727,7 @@ service cloud.firestore {
       allow create: if isValidId(orgId)
         && isOwner(orgId)
         && isValidOrganization(incoming(), orgId)
-        && incoming().status == 'active'
+        && incoming().status == 'pending'
         && incoming().contactEmail == request.auth.token.email
         && incoming().keys().hasAll(['ownerUid', 'name', 'orgType', 'contactEmail', 'status', 'accentColor', 'passingScore', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['ownerUid', 'name', 'orgType', 'contactEmail', 'tagline', 'websiteUrl', 'status', 'accentColor', 'certificateTitle', 'badgeLabel', 'sealText', 'signerName', 'signerTitle', 'passingScore', 'createdAt', 'updatedAt'])
@@ -848,7 +848,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isVerified() && existing().trainerUid == request.auth.uid)
+          (isVerified() && existing().trainerUid == request.auth.uid && (isVerifiedTrainer() || isRegisteredOrg()))
           || isAdmin()
         )
         && incoming().diff(existing()).affectedKeys().hasOnly(['trainerName', 'title', 'track', 'level', 'description', 'scheduleLabel', 'status', 'updatedAt']);
@@ -1081,7 +1081,7 @@ service cloud.firestore {
         && data.status in ['scheduled', 'live', 'ended']
         && data.streamMode is string
         && data.streamMode in ['rtmp', 'external']
-        && (!('playbackUrl' in data) || (data.playbackUrl is string && data.playbackUrl.size() <= 500))
+        && (!('playbackUrl' in data) || data.playbackUrl == '' || isValidHttpsUrl(data.playbackUrl))
         && data.attendeesCount is number
         && data.attendeesCount >= 0
         && (!('image' in data) || (data.image is string && data.image.size() <= 500))

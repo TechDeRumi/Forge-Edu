@@ -1,5 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Award, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Award,
+  FileUp,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { CertificateTemplate, IssuerType } from '../types/campus';
 
 const ACCENT_SWATCHES = [
@@ -10,6 +17,9 @@ const ACCENT_SWATCHES = [
   { hex: '#9D174D', label: 'Crimson' },
   { hex: '#4D7C0F', label: 'Olive' },
 ];
+
+const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 interface CertificateDesignerProps {
   initial: Omit<CertificateTemplate, 'courseId' | 'updatedAtMs'>;
@@ -36,6 +46,17 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({
   const [passingScore, setPassingScore] = useState(initial.passingScore || 75);
   const [saving, setSaving] = useState(false);
 
+  // Upload certificate / badge for AI analysis
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadMode, setUploadMode] = useState<'certificate' | 'badge'>('certificate');
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadedMimeType, setUploadedMimeType] = useState<string | null>(null);
+  const [uploadedBase64, setUploadedBase64] = useState<string | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisNote, setAnalysisNote] = useState<string | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+
   useEffect(() => {
     setIssuerName(initial.issuerName);
     setIssuerType(initial.issuerType);
@@ -59,6 +80,117 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({
     initial.signerTitle,
     initial.passingScore,
   ]);
+
+  useEffect(() => {
+    return () => {
+      if (uploadedPreviewUrl) {
+        URL.revokeObjectURL(uploadedPreviewUrl);
+      }
+    };
+  }, [uploadedPreviewUrl]);
+
+  const runAiAnalyze = async (base64: string, mimeType: string, mode: 'certificate' | 'badge') => {
+    setAnalyzing(true);
+    setAnalysisError(null);
+    setAnalysisNote(null);
+    try {
+      const resp = await fetch('/api/certificate/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileBase64: base64,
+          mimeType,
+          mode,
+          courseTitle: courseTitlePreview,
+        }),
+      });
+      const payload = (await resp.json().catch(() => ({}))) as {
+        extracted?: Partial<Omit<CertificateTemplate, 'courseId' | 'updatedAtMs'>>;
+        summaryNote?: string;
+        error?: string;
+      };
+      if (!resp.ok || !payload.extracted) {
+        throw new Error(payload.error || 'AI could not analyze the uploaded file.');
+      }
+
+      const ex = payload.extracted;
+      if (ex.issuerName) setIssuerName(ex.issuerName);
+      if (
+        ex.issuerType === 'trainer' ||
+        ex.issuerType === 'school' ||
+        ex.issuerType === 'company' ||
+        ex.issuerType === 'forge'
+      ) {
+        setIssuerType(ex.issuerType);
+      }
+      if (ex.certificateTitle) setCertificateTitle(ex.certificateTitle);
+      if (ex.badgeLabel) setBadgeLabel(ex.badgeLabel);
+      if (ex.subtitle) setSubtitle(ex.subtitle);
+      if (ex.accentColor && /^#[0-9a-fA-F]{6}$/.test(ex.accentColor)) {
+        setAccentColor(ex.accentColor);
+      }
+      if (ex.sealText) setSealText(ex.sealText);
+      if (ex.signerName !== undefined) setSignerName(ex.signerName);
+      if (ex.signerTitle !== undefined) setSignerTitle(ex.signerTitle);
+
+      setAnalysisNote(
+        payload.summaryNote ||
+          `AI analyzed your ${mode} and updated the form fields. Review and click Save.`
+      );
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Unable to analyze upload.');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAnalysisError(null);
+    setAnalysisNote(null);
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      setAnalysisError('Please upload a PNG, JPG, WebP image, or PDF document.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setAnalysisError('File must be 5 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    if (uploadedPreviewUrl) {
+      URL.revokeObjectURL(uploadedPreviewUrl);
+    }
+    setUploadedPreviewUrl(file.type.startsWith('image/') ? URL.createObjectURL(file) : null);
+    setUploadedFileName(file.name);
+    setUploadedMimeType(file.type);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      setUploadedBase64(base64);
+      void runAiAnalyze(base64, file.type, uploadMode);
+    };
+    reader.onerror = () => {
+      setAnalysisError('Could not read the selected file.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const clearUpload = () => {
+    if (uploadedPreviewUrl) URL.revokeObjectURL(uploadedPreviewUrl);
+    setUploadedPreviewUrl(null);
+    setUploadedFileName(null);
+    setUploadedMimeType(null);
+    setUploadedBase64(null);
+    setAnalysisNote(null);
+    setAnalysisError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,8 +225,116 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({
             Custom certificate & badge designer
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Awarded automatically after learners complete all sessions and pass the final quiz.
+            Upload your existing certificate or badge for AI auto-fill, or customize every field below.
           </p>
+        </div>
+
+        {/* Upload Certificate or Badge for AI Analysis */}
+        <div className="rounded-xl border border-dashed border-[#5045C8]/45 bg-[#5045C8]/6 dark:bg-[#5045C8]/10 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4338CA] dark:text-[#BDC845]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Certificate / Badge Importer</span>
+            </span>
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-white dark:bg-[#0D0E14] border border-slate-200 dark:border-[#222536] text-[11px]">
+              <button
+                type="button"
+                onClick={() => setUploadMode('certificate')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  uploadMode === 'certificate'
+                    ? 'bg-[#5045C8] text-white'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Certificate
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadMode('badge')}
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  uploadMode === 'badge'
+                    ? 'bg-[#5045C8] text-white'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                Badge
+              </button>
+            </div>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,application/pdf"
+            onChange={handleFileChange}
+            className="sr-only"
+          />
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              {analyzing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileUp className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {analyzing
+                  ? `Analyzing ${uploadMode}...`
+                  : `Upload ${uploadMode} (PNG, JPG, WebP, PDF)`}
+              </span>
+            </button>
+
+            {uploadedBase64 && uploadedMimeType && !analyzing && (
+              <button
+                type="button"
+                onClick={() => void runAiAnalyze(uploadedBase64, uploadedMimeType, uploadMode)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] bg-white dark:bg-[#141622] text-xs font-medium text-[#0F111A] dark:text-white"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#5045C8] dark:text-[#BDC845]" />
+                <span>Re-analyze</span>
+              </button>
+            )}
+
+            {uploadedFileName && (
+              <button
+                type="button"
+                onClick={clearUpload}
+                aria-label="Remove uploaded file"
+                className="p-1.5 text-slate-400 hover:text-rose-500"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {uploadedFileName && (
+            <div className="flex items-center gap-3 pt-1">
+              {uploadedPreviewUrl && (
+                <img
+                  src={uploadedPreviewUrl}
+                  alt="Uploaded credential reference"
+                  className="w-16 h-12 rounded-md object-cover border border-slate-200 dark:border-[#2A2E42] shrink-0"
+                />
+              )}
+              <div className="min-w-0 text-[11px] text-slate-600 dark:text-slate-300">
+                <p className="font-medium truncate">{uploadedFileName}</p>
+                {analysisNote && (
+                  <p className="text-emerald-600 dark:text-emerald-400 mt-0.5 leading-snug">
+                    {analysisNote}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {analysisError && (
+            <p className="text-xs text-rose-600 dark:text-rose-400">{analysisError}</p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -239,6 +479,13 @@ export const CertificateDesigner: React.FC<CertificateDesignerProps> = ({
                   style={{ backgroundColor: sw.hex }}
                 />
               ))}
+              <input
+                type="color"
+                aria-label="Custom accent color"
+                value={/^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : '#5045C8'}
+                onChange={(e) => setAccentColor(e.target.value)}
+                className="w-7 h-7 rounded-full cursor-pointer border border-slate-300 dark:border-[#2A2E42] bg-transparent p-0"
+              />
             </div>
           </div>
           <div>
