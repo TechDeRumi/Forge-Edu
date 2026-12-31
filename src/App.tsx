@@ -33,6 +33,7 @@ import { OrgLoginView } from './components/OrgLoginView';
 import { OrgPortalView } from './components/OrgPortalView';
 import { OrgPendingView } from './components/OrgPendingView';
 import { LiveStageModal } from './components/LiveStageModal';
+import { LandingView } from './components/LandingView';
 
 const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Virtual Campus',
@@ -68,6 +69,7 @@ function CampusShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogin, setShowLogin] = useState<boolean>(isLoginRoute);
   const [showOrgLogin, setShowOrgLogin] = useState<boolean>(isOrgLoginRoute);
+  const [showLanding, setShowLanding] = useState<boolean>(true);
   const [portalPreviewCampus, setPortalPreviewCampus] = useState(false);
   const [activeStageEventId, setActiveStageEventId] = useState<string | null>(null);
 
@@ -533,7 +535,49 @@ function CampusShell() {
         isSigningIn={campus.isSigningIn}
         authError={campus.authError}
         onGoogleSignIn={campus.handleSignIn}
-        onEnterGuest={closeLoginPage}
+        onEnterGuest={() => {
+          setShowLanding(false);
+          closeLoginPage();
+        }}
+        onOpenOrgPortal={openOrgLoginPage}
+      />
+    );
+  }
+
+  // 3b. First-Entry Founderz-Style Showcase for Unauthenticated Visitors
+  if (!campus.isCloudActive && showLanding) {
+    return (
+      <LandingView
+        programs={allPrograms}
+        liveEvents={live.liveEvents}
+        theme={campus.theme}
+        onToggleTheme={campus.toggleTheme}
+        onEnterCampus={() => {
+          setShowLanding(false);
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }}
+        onOpenProgram={(program) => {
+          setShowLanding(false);
+          if (program.isTrainerCourse && program.trainerCourse) {
+            void handleOpenTrainerCourse(program.trainerCourse);
+          } else if (program.modules[0]?.lessons[0]) {
+            handleOpenLesson(program, program.modules[0].lessons[0]);
+          }
+        }}
+        onOpenEvents={() => {
+          setShowLanding(false);
+          setActivePlayer(null);
+          setActiveSection('events');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }}
+        onOpenLiveEvent={(event) => {
+          setShowLanding(false);
+          setActivePlayer(null);
+          setActiveSection('events');
+          setActiveStageEventId(event.id);
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }}
+        onSignIn={openLoginPage}
         onOpenOrgPortal={openOrgLoginPage}
       />
     );
