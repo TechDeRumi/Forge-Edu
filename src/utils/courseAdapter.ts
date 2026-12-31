@@ -129,7 +129,7 @@ export function mapTrainerCourseToProgram(
                   ? paragraphs
                   : [vid.notes?.trim() || `Reading lesson: ${vid.title}`]
                 )
-                  .slice(0, 40)
+                  .slice(0, 120)
                   .map((text, i) => ({
                     timeSec: i * 25,
                     label: `§${String(i + 1).padStart(2, '0')}`,

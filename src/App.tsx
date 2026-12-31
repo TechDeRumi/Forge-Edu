@@ -373,10 +373,17 @@ function CampusShell() {
         theme={campus.theme}
         onToggleTheme={campus.toggleTheme}
         isSignedIn={campus.isCloudActive}
+        isEmailUnverified={campus.isEmailUnverified}
         userEmail={campus.user?.email || undefined}
         isSigningIn={campus.isSigningIn}
         authError={campus.authError}
         onGoogleSignIn={campus.handleSignIn}
+        onEmailSignUp={campus.handleEmailSignUp}
+        onEmailSignIn={campus.handleEmailSignIn}
+        onResendVerification={campus.handleResendVerification}
+        onRefreshVerification={campus.handleRefreshEmailVerification}
+        onResetPassword={campus.handleResetPassword}
+        onSignOut={campus.handleSignOut}
         onRegisterOrg={async (input) => {
           const ok = await rbac.registerOrganization(input);
           if (ok) {

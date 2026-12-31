@@ -756,11 +756,17 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
               )
             ) : !aiStageMode && lesson.textContent ? (
               /* Rich Text / Reading Lesson Stage */
-              <div className="bg-white dark:bg-[#141622] text-[#0F111A] dark:text-slate-100 p-6 sm:p-8 min-h-[340px] max-h-[560px] overflow-y-auto">
+              <div className="bg-white dark:bg-[#141622] text-[#0F111A] dark:text-slate-100 p-6 sm:p-8 min-h-[360px] max-h-[680px] overflow-y-auto">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200 dark:border-[#222536]">
                   <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                     <FileText className="w-4 h-4 text-[#5045C8] dark:text-[#BDC845]" />
-                    <span>Reading lesson · {lesson.durationLabel} · {lesson.instructor}</span>
+                    <span>
+                      Reading lesson ·{' '}
+                      <span className="tabular-nums">
+                        {lesson.textContent.trim().split(/\s+/).filter(Boolean).length.toLocaleString()} words
+                      </span>{' '}
+                      · {lesson.durationLabel} · {lesson.instructor}
+                    </span>
                   </div>
                   <button
                     type="button"

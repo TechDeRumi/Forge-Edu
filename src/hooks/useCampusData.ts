@@ -21,8 +21,13 @@ import {
   db,
   handleFirestoreError,
   OperationType,
+  reloadAuthUser,
+  resendVerificationEmail,
+  resetPasswordByEmail,
+  signInWithEmail,
   signInWithGoogle,
   signOutUser,
+  signUpWithEmail,
   testConnection,
 } from '../firebase';
 import {
@@ -112,6 +117,7 @@ export function useCampusData() {
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [emailVerificationTick, setEmailVerificationTick] = useState(0);
 
   const [guestState, setGuestState] = useState<GuestState>(() => readGuestState());
 
@@ -209,7 +215,7 @@ export function useCampusData() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authReady, user?.uid, user?.emailVerified, user?.email]);
+  }, [authReady, user?.uid, user?.emailVerified, user?.email, emailVerificationTick]);
 
   // Live Firestore subscriptions for signed-in verified user
   useEffect(() => {
@@ -361,7 +367,7 @@ export function useCampusData() {
       unsubCerts();
       unsubQuizzes();
     };
-  }, [authReady, user?.uid, user?.emailVerified]);
+  }, [authReady, user?.uid, user?.emailVerified, emailVerificationTick]);
 
   // Subscribe to public community posts (readable by guests and signed-in learners)
   useEffect(() => {
@@ -405,6 +411,7 @@ export function useCampusData() {
 
   // Unified getters
   const isCloudActive = Boolean(user && user.emailVerified);
+  const isEmailUnverified = Boolean(user && !user.emailVerified);
   const progress = isCloudActive ? cloudProgress : guestState.progress;
   const notes = isCloudActive ? cloudNotes : guestState.notes;
   const bookmarks = isCloudActive ? cloudBookmarks : guestState.bookmarks;
@@ -483,6 +490,32 @@ export function useCampusData() {
   );
 
   // Actions
+  const formatEmailAuthError = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/operation-not-allowed') {
+      return 'Email/Password sign-in is not yet enabled in Firebase Console. Open Authentication → Sign-in method → Email/Password and enable it, or use Continue with Google.';
+    }
+    if (code === 'auth/email-already-in-use') {
+      return 'An account already exists for this email. Switch to Sign in instead.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address (company, .edu, or @gmail.com).';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Please choose a password with at least 6 characters.';
+    }
+    if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/user-not-found') {
+      return 'Incorrect email or password. Try again or reset your password.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    return err instanceof Error ? err.message : 'Unable to complete email sign-in.';
+  };
+
   const handleSignIn = useCallback(async () => {
     setAuthError(null);
     setIsSigningIn(true);
@@ -498,8 +531,106 @@ export function useCampusData() {
     }
   }, [showToast]);
 
+  const handleEmailSignUp = useCallback(
+    async (email: string, password: string, displayName?: string) => {
+      setAuthError(null);
+      setIsSigningIn(true);
+      try {
+        await signUpWithEmail(email, password, displayName);
+        setEmailVerificationTick((n) => n + 1);
+        showToast('Account created — check your email to verify');
+        return true;
+      } catch (err) {
+        const msg = formatEmailAuthError(err);
+        setAuthError(msg);
+        return false;
+      } finally {
+        setIsSigningIn(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleEmailSignIn = useCallback(
+    async (email: string, password: string) => {
+      setAuthError(null);
+      setIsSigningIn(true);
+      try {
+        const cred = await signInWithEmail(email, password);
+        setEmailVerificationTick((n) => n + 1);
+        if (cred.user.emailVerified) {
+          showToast('Signed in to Forge');
+        } else {
+          showToast('Please verify your email address to continue');
+        }
+        return true;
+      } catch (err) {
+        const msg = formatEmailAuthError(err);
+        setAuthError(msg);
+        return false;
+      } finally {
+        setIsSigningIn(false);
+      }
+    },
+    [showToast]
+  );
+
+  const handleResendVerification = useCallback(async () => {
+    setAuthError(null);
+    try {
+      await resendVerificationEmail();
+      showToast('Verification link resent to your inbox');
+      return true;
+    } catch (err) {
+      const msg = formatEmailAuthError(err);
+      setAuthError(msg);
+      return false;
+    }
+  }, [showToast]);
+
+  const handleRefreshEmailVerification = useCallback(async () => {
+    setAuthError(null);
+    setIsSigningIn(true);
+    try {
+      const refreshed = await reloadAuthUser();
+      setEmailVerificationTick((n) => n + 1);
+      if (refreshed?.emailVerified) {
+        showToast('Email verified! Welcome to Forge');
+        return true;
+      }
+      setAuthError('Your email is not verified yet. Open the verification link in your inbox (or spam folder), then click check again.');
+      return false;
+    } catch (err) {
+      setAuthError(formatEmailAuthError(err));
+      return false;
+    } finally {
+      setIsSigningIn(false);
+    }
+  }, [showToast]);
+
+  const handleResetPassword = useCallback(
+    async (email: string) => {
+      setAuthError(null);
+      if (!email.trim()) {
+        setAuthError('Enter your email address first to receive a reset link.');
+        return false;
+      }
+      try {
+        await resetPasswordByEmail(email);
+        showToast('Password reset link sent to your email');
+        return true;
+      } catch (err) {
+        setAuthError(formatEmailAuthError(err));
+        return false;
+      }
+    },
+    [showToast]
+  );
+
   const handleSignOut = useCallback(async () => {
+    setAuthError(null);
     await signOutUser();
+    setEmailVerificationTick((n) => n + 1);
     showToast('Signed out');
   }, [showToast]);
 
@@ -1193,6 +1324,7 @@ export function useCampusData() {
     authReady,
     user,
     isCloudActive,
+    isEmailUnverified,
     authError,
     isSigningIn,
     profile,
@@ -1213,6 +1345,11 @@ export function useCampusData() {
     totalXp,
     getProgramProgress,
     handleSignIn,
+    handleEmailSignUp,
+    handleEmailSignIn,
+    handleResendVerification,
+    handleRefreshEmailVerification,
+    handleResetPassword,
     handleSignOut,
     toggleTheme,
     toggleLessonComplete,

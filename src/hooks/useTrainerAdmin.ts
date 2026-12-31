@@ -397,7 +397,7 @@ export function useTrainerAdmin(
       websiteUrl?: string;
     }) => {
       if (!user || !user.emailVerified || !user.email) {
-        showToast('Sign in with Google first to register your organization');
+        showToast('Sign in and verify your email first to register your organization');
         return false;
       }
       const name = input.name.trim().slice(0, 120);
@@ -811,7 +811,8 @@ export function useTrainerAdmin(
       }
 
       const cleanUrl = (input.videoUrl || '').trim().slice(0, 500);
-      const cleanText = (input.textContent || '').trim().slice(0, 20000);
+      const cleanText = (input.textContent || '').trim().slice(0, 60000);
+      const wordCount = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
 
       if (contentType === 'video') {
         if (!cleanUrl.startsWith('https://')) {
@@ -821,6 +822,10 @@ export function useTrainerAdmin(
       } else {
         if (cleanText.length < 5) {
           showToast('Enter at least 5 characters of lesson text');
+          return false;
+        }
+        if (wordCount > 5000) {
+          showToast(`Text lesson exceeds 5,000 words (${wordCount.toLocaleString()} words)`);
           return false;
         }
       }

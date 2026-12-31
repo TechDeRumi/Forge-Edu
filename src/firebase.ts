@@ -1,9 +1,16 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
+  getIdToken,
   GoogleAuthProvider,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
 } from 'firebase/auth';
 import {
   getFirestore,
@@ -21,6 +28,45 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function signUpWithEmail(email: string, password: string, displayName?: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+  if (displayName?.trim()) {
+    try {
+      await updateProfile(cred.user, { displayName: displayName.trim().slice(0, 100) });
+    } catch {
+      // Non-fatal profile name update
+    }
+  }
+  await sendEmailVerification(cred.user);
+  return cred;
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  return signInWithEmailAndPassword(auth, cleanEmail, password);
+}
+
+export async function resendVerificationEmail() {
+  if (!auth.currentUser) {
+    throw new Error('No signed-in user to verify.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
+export async function resetPasswordByEmail(email: string) {
+  await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+}
+
+export async function reloadAuthUser() {
+  if (!auth.currentUser) return null;
+  await reload(auth.currentUser);
+  if (auth.currentUser.emailVerified) {
+    await getIdToken(auth.currentUser, true);
+  }
+  return auth.currentUser;
 }
 
 export async function signOutUser() {
