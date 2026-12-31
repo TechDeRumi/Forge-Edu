@@ -754,7 +754,7 @@ export function useTrainerAdmin(
   );
 
   // ------------------------------------------------------------------
-  // Daily Video Links (+ optional transcript for translation)
+  // Daily Sessions: Video Links OR Text / Reading Lessons
   // ------------------------------------------------------------------
   const loadCourseVideos = useCallback(async (courseId: string): Promise<CourseVideo[]> => {
     const path = `trainerCourses/${courseId}/videos`;
@@ -763,19 +763,25 @@ export function useTrainerAdmin(
       const list: CourseVideo[] = [];
       snap.forEach((docSnap) => {
         const d = docSnap.data();
+        const contentType: 'video' | 'text' =
+          d.contentType === 'text' ? 'text' : 'video';
         list.push({
           id: docSnap.id,
           courseId: d.courseId,
           trainerUid: d.trainerUid,
           sessionDate: d.sessionDate,
           title: d.title,
-          videoUrl: d.videoUrl,
+          contentType,
+          videoUrl: d.videoUrl || '',
+          textContent: d.textContent || '',
           notes: d.notes || '',
           transcript: d.transcript || '',
           createdAtMs: toMs(d.createdAt),
         });
       });
-      list.sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+      list.sort(
+        (a, b) => a.sessionDate.localeCompare(b.sessionDate) || a.createdAtMs - b.createdAtMs
+      );
       return list;
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, path);
@@ -788,22 +794,37 @@ export function useTrainerAdmin(
       input: {
         sessionDate: string;
         title: string;
-        videoUrl: string;
+        contentType?: 'video' | 'text';
+        videoUrl?: string;
+        textContent?: string;
         notes?: string;
         transcript?: string;
       }
     ) => {
       if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
-      const cleanUrl = input.videoUrl.trim().slice(0, 500);
-      if (!cleanUrl.startsWith('https://')) {
-        showToast('Video URL must start with https://');
-        return false;
-      }
+      const contentType: 'video' | 'text' =
+        input.contentType === 'text' ? 'text' : 'video';
       const cleanTitle = input.title.trim().slice(0, 140);
       if (cleanTitle.length < 2) {
-        showToast('Enter a session video title');
+        showToast('Enter a lesson title');
         return false;
       }
+
+      const cleanUrl = (input.videoUrl || '').trim().slice(0, 500);
+      const cleanText = (input.textContent || '').trim().slice(0, 20000);
+
+      if (contentType === 'video') {
+        if (!cleanUrl.startsWith('https://')) {
+          showToast('Video URL must start with https://');
+          return false;
+        }
+      } else {
+        if (cleanText.length < 5) {
+          showToast('Enter at least 5 characters of lesson text');
+          return false;
+        }
+      }
+
       const videoId = safeId('vid');
       const path = `trainerCourses/${courseId}/videos/${videoId}`;
       try {
@@ -812,14 +833,20 @@ export function useTrainerAdmin(
           trainerUid: user.uid,
           sessionDate: input.sessionDate,
           title: cleanTitle,
-          videoUrl: cleanUrl,
+          contentType,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
+        if (contentType === 'video') {
+          payload.videoUrl = cleanUrl;
+        } else {
+          payload.textContent = cleanText;
+          if (cleanUrl.startsWith('https://')) payload.videoUrl = cleanUrl;
+        }
         if (input.notes?.trim()) payload.notes = input.notes.trim().slice(0, 1000);
         if (input.transcript?.trim()) payload.transcript = input.transcript.trim().slice(0, 12000);
         await setDoc(doc(db, 'trainerCourses', courseId, 'videos', videoId), payload);
-        showToast('Daily video link added');
+        showToast(contentType === 'text' ? 'Text lesson published' : 'Video lesson published');
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -833,7 +860,7 @@ export function useTrainerAdmin(
       const path = `trainerCourses/${courseId}/videos/${videoId}`;
       try {
         await deleteDoc(doc(db, 'trainerCourses', courseId, 'videos', videoId));
-        showToast('Video link removed');
+        showToast('Lesson removed');
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);

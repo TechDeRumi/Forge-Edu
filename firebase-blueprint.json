@@ -237,21 +237,23 @@
       "required": ["trainerUid", "trainerName", "title", "track", "level", "description", "scheduleLabel", "status", "createdAt", "updatedAt"]
     },
     "CourseVideo": {
-      "title": "Course Video Link",
-      "description": "Daily class or lesson video link added by the verified course trainer.",
+      "title": "Course Session (Video or Text)",
+      "description": "Daily class video link or written text/reading lesson added by the verified course trainer or organization.",
       "type": "object",
       "properties": {
         "courseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "trainerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "sessionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "contentType": { "type": "string", "enum": ["video", "text"] },
         "videoUrl": { "type": "string", "minLength": 8, "maxLength": 500, "pattern": "^https://.+" },
+        "textContent": { "type": "string", "minLength": 5, "maxLength": 20000 },
         "notes": { "type": "string", "maxLength": 1000 },
         "transcript": { "type": "string", "maxLength": 12000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["courseId", "trainerUid", "sessionDate", "title", "videoUrl", "createdAt", "updatedAt"]
+      "required": ["courseId", "trainerUid", "sessionDate", "title", "createdAt", "updatedAt"]
     },
     "CourseEnrollment": {
       "title": "Course Enrollment",

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ExternalLink,
+  FileText,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
@@ -96,7 +97,9 @@ interface OrgPortalViewProps {
     input: {
       sessionDate: string;
       title: string;
-      videoUrl: string;
+      contentType?: 'video' | 'text';
+      videoUrl?: string;
+      textContent?: string;
       notes?: string;
       transcript?: string;
     }
@@ -244,10 +247,12 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
   const [courseCertTemplate, setCourseCertTemplate] = useState<CertificateTemplate | null>(null);
   const [loadingCourse, setLoadingCourse] = useState(false);
 
-  // Video form
+  // Lesson form (mixed video link or text/reading)
+  const [vidType, setVidType] = useState<'video' | 'text'>('video');
   const [vidDate, setVidDate] = useState(todayIso());
   const [vidTitle, setVidTitle] = useState('');
   const [vidUrl, setVidUrl] = useState('');
+  const [vidText, setVidText] = useState('');
   const [vidNotes, setVidNotes] = useState('');
   const [vidTranscript, setVidTranscript] = useState('');
 
@@ -404,13 +409,16 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
     const ok = await onAddVideo(activeCourse.id, {
       sessionDate: vidDate,
       title: vidTitle,
-      videoUrl: vidUrl,
+      contentType: vidType,
+      videoUrl: vidType === 'video' ? vidUrl : undefined,
+      textContent: vidType === 'text' ? vidText : undefined,
       notes: vidNotes,
-      transcript: vidTranscript,
+      transcript: vidType === 'video' ? vidTranscript : undefined,
     });
     if (ok) {
       setVidTitle('');
       setVidUrl('');
+      setVidText('');
       setVidNotes('');
       setVidTranscript('');
       setVideos(await onLoadVideos(activeCourse.id));
@@ -1049,7 +1057,7 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                       <div className="flex items-center gap-1 border-b border-slate-200 dark:border-[#222536] overflow-x-auto">
                         {(
                           [
-                            { id: 'videos', label: `Videos (${videos.length})`, icon: Video },
+                            { id: 'videos', label: `Lessons (${videos.length})`, icon: Video },
                             {
                               id: 'students',
                               label: `Students (${approvedEnrollments.length}${
@@ -1089,7 +1097,46 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                             onSubmit={handleAddVideoSubmit}
                             className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 space-y-3.5"
                           >
-                            <h3 className="font-display text-sm font-semibold">Add daily video session</h3>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <h3 className="font-display text-sm font-semibold">
+                                Add course lesson
+                              </h3>
+                              <div
+                                role="tablist"
+                                aria-label="Lesson type"
+                                className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#222536]"
+                              >
+                                <button
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={vidType === 'video'}
+                                  onClick={() => setVidType('video')}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                                    vidType === 'video'
+                                      ? 'bg-[#5045C8] text-white'
+                                      : 'text-slate-600 dark:text-slate-400 hover:text-[#0F111A] dark:hover:text-white'
+                                  }`}
+                                >
+                                  <Video className="w-3.5 h-3.5" />
+                                  <span>Video link</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={vidType === 'text'}
+                                  onClick={() => setVidType('text')}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                                    vidType === 'text'
+                                      ? 'bg-[#5045C8] text-white'
+                                      : 'text-slate-600 dark:text-slate-400 hover:text-[#0F111A] dark:hover:text-white'
+                                  }`}
+                                >
+                                  <FileText className="w-3.5 h-3.5" />
+                                  <span>Text / Reading</span>
+                                </button>
+                              </div>
+                            </div>
+
                             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                               <input
                                 type="date"
@@ -1104,67 +1151,128 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                                 maxLength={140}
                                 value={vidTitle}
                                 onChange={(e) => setVidTitle(e.target.value)}
-                                placeholder="Session title"
+                                placeholder={
+                                  vidType === 'text' ? 'Reading / text lesson title' : 'Session title'
+                                }
                                 className="sm:col-span-3 px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
                               />
                             </div>
-                            <input
-                              type="url"
-                              required
-                              value={vidUrl}
-                              onChange={(e) => setVidUrl(e.target.value)}
-                              placeholder="https://youtube.com/watch?v=... or Zoom / Drive video link"
-                              className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
-                            />
-                            <input
-                              maxLength={1000}
-                              value={vidNotes}
-                              onChange={(e) => setVidNotes(e.target.value)}
-                              placeholder="Lesson summary or homework note (optional)"
-                              className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
-                            />
-                            <textarea
-                              rows={3}
-                              maxLength={12000}
-                              value={vidTranscript}
-                              onChange={(e) => setVidTranscript(e.target.value)}
-                              placeholder="Optional transcript / script for word-for-word translation into English, Urdu, Turkish, Pashto & Arabic..."
-                              className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-xs"
-                            />
+
+                            {vidType === 'video' ? (
+                              <>
+                                <input
+                                  type="url"
+                                  required
+                                  value={vidUrl}
+                                  onChange={(e) => setVidUrl(e.target.value)}
+                                  placeholder="https://youtube.com/watch?v=... or Zoom / Drive video link"
+                                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
+                                />
+                                <input
+                                  maxLength={1000}
+                                  value={vidNotes}
+                                  onChange={(e) => setVidNotes(e.target.value)}
+                                  placeholder="Lesson summary or homework note (optional)"
+                                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
+                                />
+                                <textarea
+                                  rows={3}
+                                  maxLength={12000}
+                                  value={vidTranscript}
+                                  onChange={(e) => setVidTranscript(e.target.value)}
+                                  placeholder="Optional transcript / script for word-for-word translation into English, Urdu, Turkish, Pashto & Arabic..."
+                                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-xs"
+                                />
+                              </>
+                            ) : (
+                              <>
+                                <textarea
+                                  rows={7}
+                                  required
+                                  minLength={5}
+                                  maxLength={20000}
+                                  value={vidText}
+                                  onChange={(e) => setVidText(e.target.value)}
+                                  placeholder="Write or paste the full reading lesson, instructions, notes, or study material here. Learners can read it in the player, copy it, translate it into English, Urdu, Turkish, Pashto, or Arabic, or switch to the AI Trainer..."
+                                  className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm leading-relaxed"
+                                />
+                                <input
+                                  maxLength={1000}
+                                  value={vidNotes}
+                                  onChange={(e) => setVidNotes(e.target.value)}
+                                  placeholder="Short summary or homework note (optional)"
+                                  className="w-full px-3.5 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm"
+                                />
+                              </>
+                            )}
+
                             <button
                               type="submit"
                               className="px-4 py-2 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] text-white text-xs font-semibold"
                             >
-                              Publish video link
+                              {vidType === 'text' ? 'Publish text lesson' : 'Publish video link'}
                             </button>
                           </form>
 
                           <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] divide-y divide-slate-200 dark:divide-[#222536]">
                             {videos.length === 0 ? (
-                              <p className="p-6 text-sm text-slate-500">No video sessions yet.</p>
+                              <p className="p-6 text-sm text-slate-500">
+                                No lessons yet. Mix video links and text/reading lessons inside this course.
+                              </p>
                             ) : (
-                              videos.map((v) => (
-                                <div key={v.id} className="p-5 flex items-start justify-between gap-4">
-                                  <div className="min-w-0">
-                                    <p className="text-xs font-mono text-[#4338CA] dark:text-[#BDC845] tabular-nums">
-                                      {v.sessionDate}
-                                      {v.transcript ? ' · Transcript attached' : ''}
-                                    </p>
-                                    <h4 className="text-sm font-semibold mt-0.5">{v.title}</h4>
-                                    {v.notes && <p className="text-xs text-slate-500 mt-1">{v.notes}</p>}
+                              videos.map((v) => {
+                                const isText = v.contentType === 'text';
+                                return (
+                                  <div key={v.id} className="p-5 flex items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <p className="inline-flex items-center gap-1.5 text-xs font-mono text-[#4338CA] dark:text-[#BDC845] tabular-nums">
+                                        {isText ? (
+                                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                                        ) : (
+                                          <Video className="w-3.5 h-3.5 shrink-0" />
+                                        )}
+                                        <span>{v.sessionDate}</span>
+                                        <span className="text-slate-400">·</span>
+                                        <span>{isText ? 'Text lesson' : 'Video link'}</span>
+                                        {!isText && v.transcript && (
+                                          <>
+                                            <span className="text-slate-400">·</span>
+                                            <span>Transcript attached</span>
+                                          </>
+                                        )}
+                                      </p>
+                                      <h4 className="text-sm font-semibold mt-0.5">{v.title}</h4>
+                                      {v.notes && <p className="text-xs text-slate-500 mt-1">{v.notes}</p>}
+                                      {isText && v.textContent && (
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 line-clamp-2 whitespace-pre-line">
+                                          {v.textContent}
+                                        </p>
+                                      )}
+                                      {!isText && v.videoUrl && (
+                                        <a
+                                          href={v.videoUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="inline-flex items-center gap-1.5 text-xs text-[#4338CA] dark:text-[#A5B4FC] hover:underline mt-2 break-all"
+                                        >
+                                          <span>Open video</span>
+                                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                                        </a>
+                                      )}
+                                    </div>
+                                    <button
+                                      onClick={async () => {
+                                        await onDeleteVideo(activeCourse.id, v.id);
+                                        setVideos((prev) => prev.filter((item) => item.id !== v.id));
+                                      }}
+                                      aria-label={isText ? 'Delete text lesson' : 'Delete video lesson'}
+                                      className="p-1.5 text-slate-400 hover:text-rose-500"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
                                   </div>
-                                  <button
-                                    onClick={async () => {
-                                      await onDeleteVideo(activeCourse.id, v.id);
-                                      setVideos((prev) => prev.filter((item) => item.id !== v.id));
-                                    }}
-                                    aria-label="Delete video"
-                                    className="p-1.5 text-slate-400 hover:text-rose-500"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </div>
-                              ))
+                                );
+                              })
                             )}
                           </div>
                         </div>

@@ -367,7 +367,22 @@ service cloud.firestore {
         && data.title is string
         && data.title.size() >= 2
         && data.title.size() <= 140
-        && isValidHttpsUrl(data.videoUrl)
+        && (!('contentType' in data) || (data.contentType is string && data.contentType in ['video', 'text']))
+        && (
+          (('contentType' in data) && data.contentType == 'text')
+            ? (
+                'textContent' in data
+                && data.textContent is string
+                && data.textContent.size() >= 5
+                && data.textContent.size() <= 20000
+                && (!('videoUrl' in data) || data.videoUrl == '' || isValidHttpsUrl(data.videoUrl))
+              )
+            : (
+                'videoUrl' in data
+                && isValidHttpsUrl(data.videoUrl)
+                && (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 20000))
+              )
+        )
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
         && (!('transcript' in data) || (data.transcript is string && data.transcript.size() <= 12000))
         && data.createdAt is timestamp
@@ -855,8 +870,8 @@ service cloud.firestore {
             (isCourseOwner(courseId) && incoming().trainerUid == request.auth.uid)
             || isAdmin()
           )
-          && incoming().keys().hasAll(['courseId', 'trainerUid', 'sessionDate', 'title', 'videoUrl', 'createdAt', 'updatedAt'])
-          && incoming().keys().hasOnly(['courseId', 'trainerUid', 'sessionDate', 'title', 'videoUrl', 'notes', 'transcript', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasAll(['courseId', 'trainerUid', 'sessionDate', 'title', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['courseId', 'trainerUid', 'sessionDate', 'title', 'contentType', 'videoUrl', 'textContent', 'notes', 'transcript', 'createdAt', 'updatedAt'])
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
 
@@ -868,7 +883,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (isCourseOwner(courseId) || isAdmin())
-          && incoming().diff(existing()).affectedKeys().hasOnly(['sessionDate', 'title', 'videoUrl', 'notes', 'transcript', 'updatedAt']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sessionDate', 'title', 'contentType', 'videoUrl', 'textContent', 'notes', 'transcript', 'updatedAt']);
 
         allow delete: if isValidId(courseId) && isValidId(videoId) && (
           isCourseOwner(courseId) || isAdmin()

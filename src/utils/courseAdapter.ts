@@ -81,58 +81,101 @@ export function mapTrainerCourseToProgram(
 
   const lessons: Lesson[] =
     orderedVideos.length > 0
-      ? orderedVideos.map((vid, idx) => ({
-          id: vid.id,
-          title: vid.title,
-          durationSec: 600,
-          durationLabel: vid.sessionDate || `Session ${idx + 1}`,
-          type: 'video',
-          instructor: course.trainerName,
-          instructorRole: course.orgName
-            ? `${course.orgName} · Verified Faculty`
-            : 'Verified Forge Trainer',
-          summary:
-            vid.notes?.trim() ||
-            `Recorded daily class session for ${course.title} (${vid.sessionDate}). Watch the video, translate word-for-word in Urdu, English, Turkish, Pashto, or Arabic, and capture notes.`,
-          keyTakeaways: [
-            `Complete session ${idx + 1} (${vid.sessionDate}) and log your key implementation notes.`,
-            'Use the Translate & Summary tab to study in English, Urdu, Turkish, Pashto, or Arabic.',
-            'Complete all sessions and pass the final quiz to unlock your verified badge & certificate.',
-          ],
-          exercisePrompt: `Summarize the single most practical takeaway from "${vid.title}" and describe how you will apply it in your workflow this week.`,
-          exerciseExample:
-            'Apply the workflow template demonstrated in class to one recurring task and document time saved.',
-          transcript: vid.transcript?.trim()
-            ? vid.transcript
+      ? orderedVideos.map((vid, idx) => {
+          const isText = vid.contentType === 'text';
+          const textBody = (vid.textContent || '').trim();
+          const words = textBody ? textBody.split(/\s+/).length : 0;
+          const readMin = Math.max(2, Math.ceil(words / 180));
+          const paragraphs = textBody
+            ? textBody
                 .split(/\n+/)
                 .map((l) => l.trim())
                 .filter(Boolean)
-                .slice(0, 30)
-                .map((text, i) => ({
-                  timeSec: i * 25,
-                  label: `${String(Math.floor((i * 25) / 60)).padStart(2, '0')}:${String((i * 25) % 60).padStart(2, '0')}`,
-                  text,
-                }))
-            : [
-                {
-                  timeSec: 0,
-                  label: '00:00',
-                  text:
-                    vid.notes?.trim() ||
-                    `Welcome to ${vid.title}. Press play on the recorded class session above to follow along with ${course.trainerName}.`,
-                },
-              ],
-          resources: [
-            {
-              title: 'Daily Session Link',
-              kind: 'Case Brief',
-              content: `Session: ${vid.title}\nDate: ${vid.sessionDate}\nInstructor: ${course.trainerName}\nLink: ${vid.videoUrl}`,
-            },
-          ],
-          xp: 60,
-          videoUrl: vid.videoUrl,
-          videoTranscript: vid.transcript || '',
-        }))
+            : [];
+
+          return {
+            id: vid.id,
+            title: vid.title,
+            durationSec: isText ? readMin * 60 : 600,
+            durationLabel: isText
+              ? `${readMin} min read`
+              : vid.sessionDate || `Session ${idx + 1}`,
+            type: isText ? 'reading' : 'video',
+            instructor: course.trainerName,
+            instructorRole: course.orgName
+              ? `${course.orgName} · Verified Faculty`
+              : 'Verified Forge Trainer',
+            summary:
+              vid.notes?.trim() ||
+              (isText
+                ? `Written reading lesson for ${course.title} (${vid.sessionDate}). Read carefully, translate into English, Urdu, Turkish, Pashto, or Arabic, and capture notes.`
+                : `Recorded daily class session for ${course.title} (${vid.sessionDate}). Watch the video, translate word-for-word in Urdu, English, Turkish, Pashto, or Arabic, and capture notes.`),
+            keyTakeaways: isText
+              ? [
+                  `Written lesson ${idx + 1} (${vid.sessionDate}) — approx. ${readMin} min read.`,
+                  'Use the Translate & Summary tab to study this text in English, Urdu, Turkish, Pashto, or Arabic.',
+                  'Complete all lessons and pass the final quiz to unlock your verified badge & certificate.',
+                ]
+              : [
+                  `Complete session ${idx + 1} (${vid.sessionDate}) and log your key implementation notes.`,
+                  'Use the Translate & Summary tab to study in English, Urdu, Turkish, Pashto, or Arabic.',
+                  'Complete all sessions and pass the final quiz to unlock your verified badge & certificate.',
+                ],
+            exercisePrompt: `Summarize the single most practical takeaway from "${vid.title}" and describe how you will apply it in your workflow this week.`,
+            exerciseExample:
+              'Apply the workflow template demonstrated in class to one recurring task and document time saved.',
+            transcript: isText
+              ? (paragraphs.length > 0
+                  ? paragraphs
+                  : [vid.notes?.trim() || `Reading lesson: ${vid.title}`]
+                )
+                  .slice(0, 40)
+                  .map((text, i) => ({
+                    timeSec: i * 25,
+                    label: `§${String(i + 1).padStart(2, '0')}`,
+                    text,
+                  }))
+              : vid.transcript?.trim()
+              ? vid.transcript
+                  .split(/\n+/)
+                  .map((l) => l.trim())
+                  .filter(Boolean)
+                  .slice(0, 30)
+                  .map((text, i) => ({
+                    timeSec: i * 25,
+                    label: `${String(Math.floor((i * 25) / 60)).padStart(2, '0')}:${String((i * 25) % 60).padStart(2, '0')}`,
+                    text,
+                  }))
+              : [
+                  {
+                    timeSec: 0,
+                    label: '00:00',
+                    text:
+                      vid.notes?.trim() ||
+                      `Welcome to ${vid.title}. Press play on the recorded class session above to follow along with ${course.trainerName}.`,
+                  },
+                ],
+            resources: isText
+              ? [
+                  {
+                    title: 'Lesson Reference',
+                    kind: 'Framework',
+                    content: `Lesson: ${vid.title}\nType: Text / Reading\nDate: ${vid.sessionDate}\nInstructor: ${course.trainerName}\nWords: ${words}`,
+                  },
+                ]
+              : [
+                  {
+                    title: 'Daily Session Link',
+                    kind: 'Case Brief',
+                    content: `Session: ${vid.title}\nDate: ${vid.sessionDate}\nInstructor: ${course.trainerName}\nLink: ${vid.videoUrl || ''}`,
+                  },
+                ],
+            xp: isText ? 45 : 60,
+            videoUrl: isText ? undefined : vid.videoUrl || undefined,
+            videoTranscript: isText ? textBody : vid.transcript || '',
+            textContent: isText ? textBody : undefined,
+          };
+        })
       : [
           {
             id: `${course.id}_intro`,

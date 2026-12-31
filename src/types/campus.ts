@@ -49,6 +49,7 @@ export interface Lesson {
   xp: number;
   videoUrl?: string;
   videoTranscript?: string;
+  textContent?: string;
   isAiTrainerLesson?: boolean;
   slides?: LessonSlide[];
 }
@@ -341,7 +342,9 @@ export interface CourseVideo {
   trainerUid: string;
   sessionDate: string;
   title: string;
-  videoUrl: string;
+  contentType?: 'video' | 'text';
+  videoUrl?: string;
+  textContent?: string;
   notes?: string;
   transcript?: string;
   createdAtMs: number;

@@ -754,6 +754,32 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                   </div>
                 </div>
               )
+            ) : !aiStageMode && lesson.textContent ? (
+              /* Rich Text / Reading Lesson Stage */
+              <div className="bg-white dark:bg-[#141622] text-[#0F111A] dark:text-slate-100 p-6 sm:p-8 min-h-[340px] max-h-[560px] overflow-y-auto">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200 dark:border-[#222536]">
+                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <FileText className="w-4 h-4 text-[#5045C8] dark:text-[#BDC845]" />
+                    <span>Reading lesson · {lesson.durationLabel} · {lesson.instructor}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyText(lesson.textContent || '')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4338CA] dark:text-[#BDC845] hover:underline"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy text</span>
+                  </button>
+                </div>
+
+                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0F111A] dark:text-white mb-4">
+                  {lesson.title}
+                </h2>
+
+                <div className="space-y-4 text-sm sm:text-[15px] text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                  {lesson.textContent}
+                </div>
+              </div>
             ) : aiStageMode ? (
               /* AI Video Trainer Studio Stage */
               <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#0F1221] via-[#13172B] to-[#0B0D16] flex flex-col">
