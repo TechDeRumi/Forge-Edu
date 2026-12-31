@@ -38,10 +38,10 @@ import {
   TrackName,
   UserProfile,
 } from '../types/campus';
-import { FEATURED_COMMUNITY_POSTS, PROGRAMS } from '../data/curriculum';
+import { PROGRAMS } from '../data/curriculum';
 import { BUILT_IN_QUIZZES, getDefaultCertificateTemplate } from '../data/quizzes';
 
-const GUEST_STORAGE_KEY = 'founderz_campus_guest_v1';
+const GUEST_STORAGE_KEY = 'founderz_campus_guest_v2';
 
 interface GuestState {
   progress: Record<string, LessonProgressRecord>;
@@ -55,38 +55,10 @@ interface GuestState {
 }
 
 const DEFAULT_GUEST: GuestState = {
-  progress: {
-    'ai-innovation_ai-1-1': {
-      programId: 'ai-innovation',
-      lessonId: 'ai-1-1',
-      completed: true,
-      watchedSeconds: 465,
-      exerciseResponse:
-        'Weekly client status brief: AI summarizes CRM notes into 5 crisp bullet points prior to my 10-minute Friday review.',
-      updatedAtMs: Date.now() - 1000 * 60 * 60 * 18,
-    },
-  },
-  notes: [
-    {
-      id: 'guest-note-1',
-      programId: 'ai-innovation',
-      lessonId: 'ai-1-1',
-      timestampLabel: '03:00',
-      content: 'Always supply audience, hard constraints, source notes, and output structure before drafting.',
-      createdAtMs: Date.now() - 1000 * 60 * 60 * 18,
-    },
-  ],
-  bookmarks: {
-    'tk-exec-memo': {
-      itemType: 'toolkit',
-      itemId: 'tk-exec-memo',
-      title: 'Executive Decision Memo Generator',
-      createdAtMs: Date.now() - 1000 * 60 * 60 * 12,
-    },
-  },
-  rsvps: {
-    'evt-agent-clinic': true,
-  },
+  progress: {},
+  notes: [],
+  bookmarks: {},
+  rsvps: {},
   certificates: [],
   quizAttempts: {},
   likedPosts: {},
@@ -451,10 +423,8 @@ export function useCampusData() {
     }
   }, [theme]);
 
-  // Combine Firestore community posts + featured faculty highlights
-  const communityPosts = useMemo(() => {
-    return [...cloudPosts, ...FEATURED_COMMUNITY_POSTS];
-  }, [cloudPosts]);
+  // Strictly real-time Firestore community posts (no static mock posts)
+  const communityPosts = useMemo(() => cloudPosts, [cloudPosts]);
 
   // Computed metrics
   const completedLessonsCount = useMemo(
@@ -1214,7 +1184,7 @@ export function useCampusData() {
     roleTitle: 'AI Business Track',
     track: 'AI Strategy',
     weeklyGoalMinutes: 120,
-    streakDays: 4,
+    streakDays: 0,
     totalXp,
     theme,
   };

@@ -1,7 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   ResponsiveContainer,
@@ -10,25 +8,40 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  TEAM_COHORT_VELOCITY,
-  TEAM_DEPARTMENTS,
-  TEAM_ROSTER,
-} from '../data/curriculum';
+  CommunityPost,
+  LiveEvent,
+  OrganizationProfile,
+  Program,
+  TrainerApplication,
+} from '../types/campus';
 
 interface TeamAnalyticsViewProps {
   theme: 'dark' | 'light';
+  programs: Program[];
+  liveEvents: LiveEvent[];
+  communityPosts: CommunityPost[];
+  organizations: OrganizationProfile[];
+  applications: TrainerApplication[];
+  certificatesCount: number;
+  completedLessonsCount: number;
+  getProgramProgress: (programId: string) => {
+    completed: number;
+    total: number;
+    percent: number;
+  };
 }
 
-export const TeamAnalyticsView: React.FC<TeamAnalyticsViewProps> = ({ theme }) => {
-  const totalSeats = TEAM_DEPARTMENTS.reduce((a, d) => a + d.seats, 0);
-  const avgCompletion = Math.round(
-    TEAM_DEPARTMENTS.reduce((a, d) => a + d.completion, 0) / TEAM_DEPARTMENTS.length
-  );
-  const totalHours = TEAM_DEPARTMENTS.reduce((a, d) => a + d.hours, 0);
-  const avgActive = Math.round(
-    TEAM_DEPARTMENTS.reduce((a, d) => a + d.active, 0) / TEAM_DEPARTMENTS.length
-  );
-
+export const TeamAnalyticsView: React.FC<TeamAnalyticsViewProps> = ({
+  theme,
+  programs,
+  liveEvents,
+  communityPosts,
+  organizations,
+  applications,
+  certificatesCount,
+  completedLessonsCount,
+  getProgramProgress,
+}) => {
   const axisColor = theme === 'dark' ? '#94A3B8' : '#64748B';
   const tooltipStyle = {
     backgroundColor: theme === 'dark' ? '#191C2B' : '#FFFFFF',
@@ -38,81 +51,125 @@ export const TeamAnalyticsView: React.FC<TeamAnalyticsViewProps> = ({ theme }) =
     color: theme === 'dark' ? '#F1F3F9' : '#0F111A',
   };
 
+  // Real-time distribution of programs by track
+  const trackDistribution = useMemo(() => {
+    const map: Record<string, { track: string; programs: number; avgProgress: number; sumProgress: number }> = {};
+    programs.forEach((p) => {
+      const pct = getProgramProgress(p.id).percent;
+      if (!map[p.track]) {
+        map[p.track] = { track: p.track, programs: 0, avgProgress: 0, sumProgress: 0 };
+      }
+      map[p.track].programs += 1;
+      map[p.track].sumProgress += pct;
+    });
+    return Object.values(map).map((row) => ({
+      track: row.track,
+      programs: row.programs,
+      avgProgress: row.programs > 0 ? Math.round(row.sumProgress / row.programs) : 0,
+    }));
+  }, [programs, getProgramProgress]);
+
+  const liveCounts = useMemo(
+    () => [
+      { label: 'Live now', count: liveEvents.filter((e) => e.status === 'live').length },
+      { label: 'Scheduled', count: liveEvents.filter((e) => e.status === 'scheduled').length },
+      { label: 'Ended', count: liveEvents.filter((e) => e.status === 'ended').length },
+      { label: 'Posts', count: communityPosts.length },
+    ],
+    [liveEvents, communityPosts.length]
+  );
+
+  const totalRsvps = useMemo(
+    () => liveEvents.reduce((sum, e) => sum + (e.attendeesCount || 0), 0),
+    [liveEvents]
+  );
+
+  const trainerCoursesCount = useMemo(
+    () => programs.filter((p) => p.isTrainerCourse).length,
+    [programs]
+  );
+
+  const approvedTrainersCount = useMemo(
+    () => applications.filter((a) => a.status === 'approved').length,
+    [applications]
+  );
+
   return (
     <div className="space-y-8 pb-12">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F111A] dark:text-white">
-          Team analytics
+          Campus live analytics
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1.5">
-          Enterprise cohort overview illustrating seat activation, completion rates, and department momentum.
+          Real-time snapshot computed strictly from live Firestore records and active courses.
         </p>
       </div>
 
-      {/* 4-KPI Strip */}
+      {/* Real-time KPI Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-[#222536] rounded-xl bg-white dark:bg-[#141622] divide-y lg:divide-y-0 divide-x divide-slate-200 dark:divide-[#222536]">
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Active licenses</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Active programs</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
-            {totalSeats}
-            <span className="text-sm font-normal text-slate-400 ml-1">seats</span>
+            {programs.length}
+            <span className="text-sm font-normal text-slate-400 ml-1.5">
+              ({trainerCoursesCount} live)
+            </span>
           </p>
         </div>
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Monthly engagement</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Event RSVPs</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
-            {avgActive}%
+            {totalRsvps}
           </p>
         </div>
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Average completion</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Lessons completed</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
-            {avgCompletion}%
+            {completedLessonsCount}
           </p>
         </div>
         <div className="p-5 sm:p-6">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Team study hours</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Certificates issued</p>
           <p className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[#0F111A] dark:text-white">
-            {totalHours}
-            <span className="text-sm font-normal text-slate-400 ml-1">hrs</span>
+            {certificatesCount}
           </p>
         </div>
       </section>
 
-      {/* Dual Charts */}
+      {/* Dual Real-Time Charts */}
       <section className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6">
           <h2 className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1">
-            Completion by department
+            Programs by track
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
-            Percentage of assigned program lessons completed this quarter.
+            Live catalog count grouped by custom and built-in tracks.
           </p>
           <div className="h-[250px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={TEAM_DEPARTMENTS}
+                data={trackDistribution}
                 layout="vertical"
                 margin={{ top: 0, right: 16, left: 20, bottom: 0 }}
               >
                 <XAxis
                   type="number"
-                  domain={[0, 100]}
+                  allowDecimals={false}
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: axisColor, fontSize: 11 }}
                 />
                 <YAxis
                   type="category"
-                  dataKey="department"
-                  width={120}
+                  dataKey="track"
+                  width={130}
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: axisColor, fontSize: 12 }}
                 />
-                <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${v}%`, 'Completion']} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Bar
-                  dataKey="completion"
+                  dataKey="programs"
                   fill={theme === 'dark' ? '#BDC845' : '#5045C8'}
                   radius={[0, 5, 5, 0]}
                   barSize={20}
@@ -124,90 +181,93 @@ export const TeamAnalyticsView: React.FC<TeamAnalyticsViewProps> = ({ theme }) =
 
         <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6">
           <h2 className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1">
-            Weekly cohort velocity
+            Live campus activity
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
-            Active learners vs. cumulative lesson completions across six weeks.
+            Current real-time counts of broadcasts and community discussions.
           </p>
           <div className="h-[250px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={TEAM_COHORT_VELOCITY} margin={{ top: 6, right: 8, left: -20, bottom: 0 }}>
+              <BarChart data={liveCounts} margin={{ top: 6, right: 8, left: -20, bottom: 0 }}>
                 <XAxis
-                  dataKey="week"
+                  dataKey="label"
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: axisColor, fontSize: 12 }}
                 />
                 <YAxis
+                  allowDecimals={false}
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: axisColor, fontSize: 11 }}
                 />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Area
-                  type="monotone"
-                  dataKey="completions"
-                  stroke="#5045C8"
+                <Bar
+                  dataKey="count"
                   fill="#5045C8"
-                  fillOpacity={0.18}
-                  strokeWidth={2}
+                  radius={[5, 5, 0, 0]}
+                  barSize={32}
                 />
-                <Area
-                  type="monotone"
-                  dataKey="activeLearners"
-                  stroke="#BDC845"
-                  fill="#BDC845"
-                  fillOpacity={0.12}
-                  strokeWidth={2}
-                />
-              </AreaChart>
+              </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
       </section>
 
-      {/* Roster Table */}
+      {/* Live Programs Table */}
       <section className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] overflow-hidden">
-        <div className="p-6 border-b border-slate-200 dark:border-[#222536]">
-          <h2 className="font-display text-base font-semibold text-[#0F111A] dark:text-white">
-            Leading learners
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Representative sample roster showing progress across assigned tracks.
-          </p>
+        <div className="p-6 border-b border-slate-200 dark:border-[#222536] flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#0F111A] dark:text-white">
+              Published courses & progress
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+              {organizations.length > 0 || approvedTrainersCount > 0
+                ? `${organizations.length} organizations · ${approvedTrainersCount} verified trainers`
+                : 'Synced in real time from Firestore'}
+            </p>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-[#222536] text-xs font-medium text-slate-500 dark:text-slate-400">
-                <th className="py-3 px-6">Learner</th>
-                <th className="py-3 px-4">Department</th>
-                <th className="py-3 px-4">Primary track</th>
-                <th className="py-3 px-4 text-right">Streak</th>
-                <th className="py-3 px-6 text-right">Progress</th>
+                <th className="py-3 px-6">Program</th>
+                <th className="py-3 px-4">Track</th>
+                <th className="py-3 px-4">Source</th>
+                <th className="py-3 px-4">Instructor</th>
+                <th className="py-3 px-6 text-right">Your progress</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-[#222536] text-sm">
-              {TEAM_ROSTER.map((person) => (
-                <tr
-                  key={person.name}
-                  className="hover:bg-slate-50 dark:hover:bg-[#191C2B] transition-colors"
-                >
-                  <td className="py-3.5 px-6">
-                    <p className="font-medium text-[#0F111A] dark:text-white">{person.name}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{person.role}</p>
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">{person.dept}</td>
-                  <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">{person.track}</td>
-                  <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                    {person.streak}d
-                  </td>
-                  <td className="py-3.5 px-6 text-right font-mono tabular-nums text-[#4338CA] dark:text-[#BDC845]">
-                    {person.progress}%
-                  </td>
-                </tr>
-              ))}
+              {programs.map((program) => {
+                const prog = getProgramProgress(program.id);
+                return (
+                  <tr
+                    key={program.id}
+                    className="hover:bg-slate-50 dark:hover:bg-[#191C2B] transition-colors"
+                  >
+                    <td className="py-3.5 px-6 font-medium text-[#0F111A] dark:text-white">
+                      {program.title}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                      {program.track}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">
+                      {program.isTrainerCourse
+                        ? program.orgName || 'Verified Trainer'
+                        : 'Built-in'}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
+                      {program.instructor}
+                    </td>
+                    <td className="py-3.5 px-6 text-right font-mono tabular-nums text-[#4338CA] dark:text-[#BDC845]">
+                      {prog.percent}%
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -319,6 +319,88 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["courseId", "trainerUid", "issuerName", "issuerType", "certificateTitle", "badgeLabel", "accentColor", "passingScore", "updatedAt"]
+    },
+    "LiveEvent": {
+      "title": "Live Event",
+      "description": "Public real-time live event hosted by a verified trainer, school/company organization, or admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "host": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "hostRole": { "type": "string", "maxLength": 100 },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "maxLength": 128 },
+        "orgName": { "type": "string", "maxLength": 120 },
+        "orgType": { "type": "string", "enum": ["school", "company"] },
+        "dateLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isoStart": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "durationMinutes": { "type": "number" },
+        "category": { "type": "string", "enum": ["Masterclass", "Workshop", "Live Q&A", "Executive Briefing"] },
+        "status": { "type": "string", "enum": ["scheduled", "live", "ended"] },
+        "streamMode": { "type": "string", "enum": ["rtmp", "external"] },
+        "playbackUrl": { "type": "string", "maxLength": 500 },
+        "attendeesCount": { "type": "number" },
+        "image": { "type": "string", "maxLength": 500 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "programId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "host", "hostUid", "dateLabel", "isoStart", "durationMinutes", "category", "status", "streamMode", "attendeesCount", "summary", "createdAt", "updatedAt"]
+    },
+    "BroadcastConfig": {
+      "title": "Private RTMP Broadcast Config",
+      "description": "Host-only RTMP ingest endpoint and secret stream key. Never readable publicly.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["manual", "livepeer", "mux", "cloudflare"] },
+        "rtmpIngestUrl": { "type": "string", "maxLength": 500 },
+        "streamKey": { "type": "string", "maxLength": 200 },
+        "playbackUrl": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "provider", "rtmpIngestUrl", "streamKey", "updatedAt"]
+    },
+    "LiveEventRsvp": {
+      "title": "Live Event RSVP",
+      "description": "Publicly atomic RSVP tracking document keyed by attendee UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "LiveChatMessage": {
+      "title": "Live Event Chat Message",
+      "description": "Real-time chat message displayed inside the Forge Live Stage.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "body", "createdAt"]
+    },
+    "ToolkitItem": {
+      "title": "Toolkit Item",
+      "description": "Shared real-time prompt blueprint, automation spec, or checklist published by verified trainers, orgs, or admin.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Prompt Framework", "Workflow Automation", "Governance Checklist", "Strategy Template"] },
+        "roleFit": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "estimatedSaved": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 6000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "title", "category", "roleFit", "estimatedSaved", "summary", "content", "createdAt"]
     }
   },
   "firestore": {
@@ -397,6 +479,26 @@
     "/trainerCourses/{courseId}/templates/{templateId}": {
       "schema": { "$ref": "#/entities/CertificateTemplate" },
       "description": "Custom certificate and digital badge design authored by trainer/school/company."
+    },
+    "/liveEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LiveEvent" },
+      "description": "Public real-time live events hosted by trainers, schools, companies, or admin."
+    },
+    "/liveEvents/{eventId}/broadcast/config": {
+      "schema": { "$ref": "#/entities/BroadcastConfig" },
+      "description": "Host-only RTMP ingest URL and private stream key."
+    },
+    "/liveEvents/{eventId}/rsvps/{userId}": {
+      "schema": { "$ref": "#/entities/LiveEventRsvp" },
+      "description": "Atomic RSVP entries for live events."
+    },
+    "/liveEvents/{eventId}/chat/{messageId}": {
+      "schema": { "$ref": "#/entities/LiveChatMessage" },
+      "description": "Real-time live stage chat messages."
+    },
+    "/toolkitItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ToolkitItem" },
+      "description": "Shared real-time toolkit templates authored by verified trainers, orgs, or admin."
     }
   }
 }

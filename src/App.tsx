@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Menu, Play } from 'lucide-react';
-import { LIVE_EVENTS, PROGRAMS, TOOLKIT_ITEMS } from './data/curriculum';
+import { PROGRAMS } from './data/curriculum';
 import { BUILT_IN_QUIZZES, getDefaultCertificateTemplate } from './data/quizzes';
 import { useCampusData } from './hooks/useCampusData';
 import { useTrainerAdmin } from './hooks/useTrainerAdmin';
+import { useLiveEvents } from './hooks/useLiveEvents';
 import {
   CertificateTemplate,
   CourseQuiz,
   CourseVideo,
   Lesson,
+  LiveEvent,
   NavSection,
   Program,
   TrainerCourse,
@@ -29,6 +31,7 @@ import { TrainerStudioView } from './components/TrainerStudioView';
 import { LoginView } from './components/LoginView';
 import { OrgLoginView } from './components/OrgLoginView';
 import { OrgPortalView } from './components/OrgPortalView';
+import { LiveStageModal } from './components/LiveStageModal';
 
 const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Virtual Campus',
@@ -59,11 +62,38 @@ function isLoginRoute(): boolean {
 function CampusShell() {
   const campus = useCampusData();
   const rbac = useTrainerAdmin(campus.authReady, campus.user, campus.showToast);
+  const live = useLiveEvents(campus.authReady, campus.user, campus.showToast);
   const [activeSection, setActiveSection] = useState<NavSection>('home');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogin, setShowLogin] = useState<boolean>(isLoginRoute);
   const [showOrgLogin, setShowOrgLogin] = useState<boolean>(isOrgLoginRoute);
   const [portalPreviewCampus, setPortalPreviewCampus] = useState(false);
+  const [activeStageEventId, setActiveStageEventId] = useState<string | null>(null);
+
+  const activeStageEvent = useMemo(
+    () => (activeStageEventId ? live.liveEvents.find((e) => e.id === activeStageEventId) || null : null),
+    [activeStageEventId, live.liveEvents]
+  );
+
+  const canManageLiveEvents = Boolean(
+    rbac.isAdmin || rbac.trainerStatus === 'approved' || rbac.isOrgOwner
+  );
+
+  const buildLiveEventsProps = useCallback(
+    (eventsList: LiveEvent[]) => ({
+      events: eventsList,
+      streamConfig: live.streamConfig,
+      onProvisionRtmp: live.provisionRtmpStream,
+      onCreateEvent: live.createLiveEvent,
+      onUpdateStatus: live.updateLiveEventStatus,
+      onUpdatePlayback: live.updateLiveEventPlayback,
+      onLoadBroadcastConfig: live.loadBroadcastConfig,
+      onSaveBroadcastConfig: live.saveBroadcastConfig,
+      onDeleteEvent: live.deleteLiveEvent,
+      onOpenStage: (evt: LiveEvent) => setActiveStageEventId(evt.id),
+    }),
+    [live]
+  );
 
   const [activePlayer, setActivePlayer] = useState<{
     program: Program;
@@ -293,14 +323,17 @@ function CampusShell() {
           isTrainerCourse: Boolean(p.isTrainerCourse),
           progressPercent: getUnifiedProgramProgress(p.id).percent,
         })),
-        upcomingEvents: LIVE_EVENTS.filter((e) => e.status === 'upcoming').map((e) => ({
-          id: e.id,
-          title: e.title,
-          date: e.dateLabel,
-          host: e.host,
-          category: e.category,
-        })),
-        toolkit: TOOLKIT_ITEMS.map((t) => ({
+        upcomingEvents: live.liveEvents
+          .filter((e) => e.status === 'live' || e.status === 'scheduled')
+          .map((e) => ({
+            id: e.id,
+            title: e.title,
+            date: e.dateLabel,
+            host: e.host,
+            category: e.category,
+            status: e.status,
+          })),
+        toolkit: live.toolkitItems.map((t) => ({
           id: t.id,
           title: t.title,
           category: t.category,
@@ -323,6 +356,8 @@ function CampusShell() {
     activeSection,
     activePlayer,
     allPrograms,
+    live.liveEvents,
+    live.toolkitItems,
     campus.completedLessonsCount,
     campus.totalLessonsCount,
     campus.totalXp,
@@ -398,7 +433,20 @@ function CampusShell() {
               window.history.pushState(null, '', '/');
             }
           }}
+          liveEventsProps={buildLiveEventsProps(live.myHostedEvents)}
         />
+        {activeStageEvent && (
+          <LiveStageModal
+            event={activeStageEvent}
+            isSignedIn={campus.isCloudActive}
+            authorName={rbac.organization.name}
+            authorRole={rbac.organization.orgType === 'school' ? 'Partner School' : 'Partner Company'}
+            onClose={() => setActiveStageEventId(null)}
+            onSignIn={openLoginPage}
+            subscribeLiveChat={live.subscribeLiveChat}
+            onSendChatMessage={live.sendLiveChatMessage}
+          />
+        )}
         {campus.toast && (
           <div
             role="status"
@@ -529,6 +577,8 @@ function CampusShell() {
             <HomeView
               profile={campus.profile}
               programs={allPrograms}
+              liveEvents={live.liveEvents}
+              progress={campus.progress}
               completedLessonsCount={campus.completedLessonsCount}
               totalLessonsCount={campus.totalLessonsCount}
               totalLearningMinutes={campus.totalLearningMinutes}
@@ -537,9 +587,10 @@ function CampusShell() {
               getProgramProgress={getUnifiedProgramProgress}
               onOpenLesson={handleOpenLesson}
               onOpenTrainerCourse={handleOpenTrainerCourse}
+              onOpenStage={(evt) => setActiveStageEventId(evt.id)}
               onNavigate={handleNavigate}
-              rsvps={campus.rsvps}
-              onToggleRsvp={campus.toggleEventRsvp}
+              rsvps={live.eventRsvps}
+              onToggleRsvp={live.toggleLiveEventRsvp}
               theme={campus.theme}
             />
           ) : activeSection === 'programs' ? (
@@ -555,9 +606,11 @@ function CampusShell() {
             />
           ) : activeSection === 'events' ? (
             <EventsView
-              rsvps={campus.rsvps}
-              onToggleRsvp={campus.toggleEventRsvp}
-              onOpenLesson={handleOpenLesson}
+              events={live.liveEvents}
+              loading={!live.eventsLoaded}
+              rsvps={live.eventRsvps}
+              onToggleRsvp={live.toggleLiveEventRsvp}
+              onOpenStage={(evt) => setActiveStageEventId(evt.id)}
               showToast={campus.showToast}
             />
           ) : activeSection === 'community' ? (
@@ -573,8 +626,16 @@ function CampusShell() {
             />
           ) : activeSection === 'toolkit' ? (
             <ToolkitView
+              items={live.toolkitItems}
+              loading={!live.toolkitLoaded}
+              canPublish={canManageLiveEvents}
+              currentUid={campus.user?.uid}
+              isAdmin={rbac.isAdmin}
+              authorName={campus.profile.displayName}
               bookmarks={campus.bookmarks}
               onToggleBookmark={campus.toggleBookmark}
+              onCreateItem={live.createToolkitItem}
+              onDeleteItem={live.deleteToolkitItem}
               showToast={campus.showToast}
             />
           ) : activeSection === 'certificates' ? (
@@ -608,6 +669,7 @@ function CampusShell() {
               onSaveQuiz={rbac.saveCourseQuiz}
               onLoadCertTemplate={rbac.loadCertificateTemplate}
               onSaveCertTemplate={rbac.saveCertificateTemplate}
+              liveEventsProps={buildLiveEventsProps(live.myHostedEvents)}
             />
           ) : activeSection === 'admin' ? (
             <AdminPanelView
@@ -618,12 +680,37 @@ function CampusShell() {
               onReviewApplication={rbac.reviewApplication}
               onReviewOrganization={rbac.reviewOrganizationStatus}
               onDeleteCourse={rbac.deleteCourse}
+              liveEventsProps={buildLiveEventsProps(live.liveEvents)}
             />
           ) : (
-            <TeamAnalyticsView theme={campus.theme} />
+            <TeamAnalyticsView
+              theme={campus.theme}
+              programs={allPrograms}
+              liveEvents={live.liveEvents}
+              communityPosts={campus.communityPosts}
+              organizations={rbac.allOrganizations}
+              applications={rbac.allApplications}
+              certificatesCount={campus.certificates.length}
+              completedLessonsCount={campus.completedLessonsCount}
+              getProgramProgress={getUnifiedProgramProgress}
+            />
           )}
         </main>
       </div>
+
+      {/* Real-time Forge Live Stage & Chat Modal */}
+      {activeStageEvent && (
+        <LiveStageModal
+          event={activeStageEvent}
+          isSignedIn={campus.isCloudActive}
+          authorName={campus.profile.displayName}
+          authorRole={campus.profile.roleTitle}
+          onClose={() => setActiveStageEventId(null)}
+          onSignIn={openLoginPage}
+          subscribeLiveChat={live.subscribeLiveChat}
+          onSendChatMessage={live.sendLiveChatMessage}
+        />
+      )}
 
       {/* Transient Feedback Toast */}
       {campus.toast && (

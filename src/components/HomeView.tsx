@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRight, Calendar, Play } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowRight, Calendar, Play, Radio } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -8,13 +8,23 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { LIVE_EVENTS, PROGRAMS, WEEKLY_ACTIVITY_DATA } from '../data/curriculum';
-import { Lesson, NavSection, Program, TrainerCourse, UserProfile } from '../types/campus';
+import { PROGRAMS } from '../data/curriculum';
+import {
+  Lesson,
+  LessonProgressRecord,
+  LiveEvent,
+  NavSection,
+  Program,
+  TrainerCourse,
+  UserProfile,
+} from '../types/campus';
 import { MediaThumb } from './MediaThumb';
 
 interface HomeViewProps {
   profile: UserProfile;
   programs?: Program[];
+  liveEvents: LiveEvent[];
+  progress: Record<string, LessonProgressRecord>;
   completedLessonsCount: number;
   totalLessonsCount: number;
   totalLearningMinutes: number;
@@ -27,15 +37,20 @@ interface HomeViewProps {
   };
   onOpenLesson: (program: Program, lesson: Lesson) => void;
   onOpenTrainerCourse?: (course: TrainerCourse) => void;
+  onOpenStage: (event: LiveEvent) => void;
   onNavigate: (section: NavSection) => void;
   rsvps: Record<string, boolean>;
-  onToggleRsvp: (eventId: string) => void;
+  onToggleRsvp: (event: LiveEvent) => void;
   theme: 'dark' | 'light';
 }
+
+const WEEK_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const HomeView: React.FC<HomeViewProps> = ({
   profile,
   programs = PROGRAMS,
+  liveEvents,
+  progress,
   completedLessonsCount,
   totalLessonsCount,
   totalLearningMinutes,
@@ -44,6 +59,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   getProgramProgress,
   onOpenLesson,
   onOpenTrainerCourse,
+  onOpenStage,
   onNavigate,
   rsvps,
   onToggleRsvp,
@@ -51,19 +67,50 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const featuredProgram = PROGRAMS[0];
   const featuredLessons = featuredProgram.modules.flatMap((m) => m.lessons);
-  // Spotlight Lesson 1 so learners immediately launch the AI Video Trainer experience
   const nextLesson = featuredLessons[0];
   const featuredProg = getProgramProgress(featuredProgram.id);
-  const upcomingEvents = LIVE_EVENTS.filter((e) => e.status === 'upcoming').slice(0, 3);
+
+  const upcomingEvents = useMemo(
+    () => liveEvents.filter((e) => e.status === 'live' || e.status === 'scheduled').slice(0, 3),
+    [liveEvents]
+  );
+
+  // Real-time weekly rhythm computed strictly from actual learner progress records
+  const weeklyActivityData = useMemo(() => {
+    const totals: Record<string, number> = {
+      Mon: 0,
+      Tue: 0,
+      Wed: 0,
+      Thu: 0,
+      Fri: 0,
+      Sat: 0,
+      Sun: 0,
+    };
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    Object.values(progress).forEach((rec) => {
+      if (rec.updatedAtMs && rec.updatedAtMs >= sevenDaysAgo) {
+        const dayName = WEEK_DAYS[new Date(rec.updatedAtMs).getDay()];
+        const mins = Math.max(
+          rec.completed ? 7 : 0,
+          Math.round((rec.watchedSeconds || 0) / 60)
+        );
+        totals[dayName] = (totals[dayName] || 0) + mins;
+      }
+    });
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => ({
+      day,
+      minutes: totals[day] || 0,
+    }));
+  }, [progress]);
 
   const weeklyGoalPercent = Math.min(
     100,
-    Math.round(((totalLearningMinutes + 82) / Math.max(profile.weeklyGoalMinutes, 30)) * 100)
+    Math.round((totalLearningMinutes / Math.max(profile.weeklyGoalMinutes, 30)) * 100)
   );
 
   return (
     <div className="space-y-10 pb-12">
-      {/* Hero Spotlight: Continue Watching */}
+      {/* Hero Spotlight: Single machine-side AI Video Trainer program */}
       <section className="relative rounded-2xl overflow-hidden bg-[#121420] border border-slate-200/80 dark:border-[#222536] min-h-[340px] lg:min-h-[380px] flex items-end">
         <MediaThumb
           src={featuredProgram.heroImage || featuredProgram.image}
@@ -118,7 +165,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden mb-2.5">
               <div
                 className="h-full bg-[#BDC845] transition-all duration-300"
-                style={{ width: `${Math.max(featuredProg.percent, 8)}%` }}
+                style={{ width: `${featuredProg.percent}%` }}
               />
             </div>
             <p className="text-xs text-slate-400 tabular-nums">
@@ -128,7 +175,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* Full-width 4-Metric Strip */}
+      {/* Real-time 4-Metric Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-[#222536] rounded-xl bg-white dark:bg-[#141622] divide-y lg:divide-y-0 divide-x divide-slate-200 dark:divide-[#222536]">
         <div className="p-5 sm:p-6">
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Lessons completed</p>
@@ -176,7 +223,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               Your learning paths
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              Bite-sized 6–10 minute lessons and live trainer cohorts built around applied workplace exercises.
+              1 built-in AI Trainer program plus live courses published by verified trainers, schools, and companies.
             </p>
           </div>
           <button
@@ -188,7 +235,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {programs.slice(0, 3).map((program) => {
+          {programs.slice(0, 6).map((program) => {
             const p = getProgramProgress(program.id);
             const firstLesson = program.modules[0].lessons[0];
             const openProgram = () => {
@@ -219,7 +266,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {program.modules.some((m) => m.lessons.some((l) => l.isAiTrainerLesson))
                       ? ' · AI Trainer'
                       : program.isTrainerCourse
-                      ? ' · Cohort'
+                      ? ' · Live Cohort'
                       : ''}
                   </p>
                   <h3 className="font-display text-lg font-semibold text-[#0F111A] dark:text-white leading-snug mb-2">
@@ -249,7 +296,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* Split Row: Weekly Rhythm Chart + Upcoming Live Sessions */}
+      {/* Split Row: Real-Time Weekly Study Rhythm + Real-Time Upcoming Live Events */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
         <div className="xl:col-span-5 rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 flex flex-col">
           <div className="flex items-start justify-between gap-4 mb-5">
@@ -262,13 +309,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </p>
             </div>
             <span className="font-mono text-xs tabular-nums text-[#4338CA] dark:text-[#BDC845]">
-              {totalLearningMinutes + 82} min
+              {totalLearningMinutes} min
             </span>
           </div>
 
           <div className="h-[220px] w-full mt-auto">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={WEEKLY_ACTIVITY_DATA} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
+              <BarChart data={weeklyActivityData} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
                 <XAxis
                   dataKey="day"
                   axisLine={false}
@@ -306,10 +353,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="flex items-center justify-between gap-4 mb-5">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#0F111A] dark:text-white">
-                Upcoming live sessions
+                Live & upcoming sessions
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Weekly expert workshops and executive Q&A briefings.
+                Real-time workshops and RTMP broadcasts hosted on Forge.
               </p>
             </div>
             <button
@@ -320,42 +367,67 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </button>
           </div>
 
-          <div className="divide-y divide-slate-200 dark:divide-[#222536] flex-1">
-            {upcomingEvents.map((evt) => {
-              const reserved = Boolean(rsvps[evt.id]);
-              return (
-                <div
-                  key={evt.id}
-                  className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5 tabular-nums">
-                      <Calendar className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {evt.dateLabel} · {evt.durationMinutes} min · {evt.category}
-                      </span>
-                    </p>
-                    <h3 className="text-sm font-semibold text-[#0F111A] dark:text-white truncate">
-                      {evt.title}
-                    </h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      Hosted by {evt.host}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => onToggleRsvp(evt.id)}
-                    className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      reserved
-                        ? 'bg-[#BDC845]/20 text-[#5C6400] dark:text-[#BDC845] border border-[#BDC845]/40'
-                        : 'border border-slate-300 dark:border-[#2A2E42] text-[#0F111A] dark:text-white hover:bg-slate-100 dark:hover:bg-[#191C2B]'
-                    }`}
+          {upcomingEvents.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
+              <Radio className="w-6 h-6 text-slate-400 mb-2" />
+              <p className="text-sm font-medium text-[#0F111A] dark:text-white">
+                No live sessions scheduled right now
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm">
+                Trainers and companies can go live or schedule RTMP streams from their studio at any time.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-[#222536] flex-1">
+              {upcomingEvents.map((evt) => {
+                const reserved = Boolean(rsvps[evt.id]);
+                return (
+                  <div
+                    key={evt.id}
+                    className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
-                    {reserved ? 'Reserved' : 'Reserve seat'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5 tabular-nums">
+                        {evt.status === 'live' ? (
+                          <span className="w-2 h-2 rounded-full bg-[#E53E3E] animate-pulse shrink-0" />
+                        ) : (
+                          <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {evt.status === 'live' ? 'LIVE NOW' : evt.dateLabel} · {evt.durationMinutes} min · {evt.category}
+                        </span>
+                      </p>
+                      <h3 className="text-sm font-semibold text-[#0F111A] dark:text-white truncate">
+                        {evt.title}
+                      </h3>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Hosted by {evt.host}{evt.orgName ? ` · ${evt.orgName}` : ''}
+                      </p>
+                    </div>
+                    {evt.status === 'live' ? (
+                      <button
+                        onClick={() => onOpenStage(evt)}
+                        className="px-4 py-2 rounded-lg bg-[#E53E3E] hover:bg-[#C53030] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                      >
+                        Join live
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => onToggleRsvp(evt)}
+                        className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          reserved
+                            ? 'bg-[#BDC845]/20 text-[#5C6400] dark:text-[#BDC845] border border-[#BDC845]/40'
+                            : 'border border-slate-300 dark:border-[#2A2E42] text-[#0F111A] dark:text-white hover:bg-slate-100 dark:hover:bg-[#191C2B]'
+                        }`}
+                      >
+                        {reserved ? 'Reserved' : 'Reserve seat'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
     </div>

@@ -127,30 +127,60 @@ export interface Program {
   certificateTemplate?: CertificateTemplate;
 }
 
+export type LiveEventStatus = 'scheduled' | 'live' | 'ended';
+
 export interface LiveEvent {
   id: string;
   title: string;
   host: string;
   hostRole: string;
+  hostUid?: string;
+  orgId?: string;
+  orgName?: string;
+  orgType?: 'school' | 'company';
   dateLabel: string;
   isoStart: string;
   durationMinutes: number;
   category: 'Masterclass' | 'Workshop' | 'Live Q&A' | 'Executive Briefing';
-  status: 'upcoming' | 'replay';
+  status: LiveEventStatus;
+  streamMode: 'rtmp' | 'external';
+  playbackUrl?: string;
   attendeesCount: number;
   image: string;
   summary: string;
-  programId: string;
+  programId?: string;
+  createdAtMs?: number;
+}
+
+export interface BroadcastConfig {
+  hostUid: string;
+  provider: 'manual' | 'livepeer' | 'mux' | 'cloudflare';
+  rtmpIngestUrl: string;
+  streamKey: string;
+  playbackUrl?: string;
+  updatedAtMs?: number;
+}
+
+export interface LiveChatMessage {
+  id: string;
+  authorId: string;
+  authorName: string;
+  authorRole?: string;
+  body: string;
+  createdAtMs: number;
 }
 
 export interface ToolkitItem {
   id: string;
+  authorUid?: string;
+  authorName?: string;
   title: string;
   category: 'Prompt Framework' | 'Workflow Automation' | 'Governance Checklist' | 'Strategy Template';
   roleFit: string;
   estimatedSaved: string;
   summary: string;
   content: string;
+  createdAtMs?: number;
 }
 
 export type PostTopic =

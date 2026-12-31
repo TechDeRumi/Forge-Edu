@@ -572,5 +572,188 @@ export function createApiApp(): express.Express {
     }
   });
 
+  // ------------------------------------------------------------------
+  // RTMP Live Streaming Support (Livepeer / Mux / Cloudflare / Manual)
+  // ------------------------------------------------------------------
+  function getStreamProviderConfig() {
+    const livepeerKey = (process.env.LIVEPEER_API_KEY || '').trim();
+    const muxId = (process.env.MUX_TOKEN_ID || '').trim();
+    const muxSecret = (process.env.MUX_TOKEN_SECRET || '').trim();
+    const cfAccountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+    const cfToken = (process.env.CLOUDFLARE_STREAM_TOKEN || '').trim();
+    const customRtmpBase = (process.env.RTMP_INGEST_URL || '').trim();
+
+    if (livepeerKey) {
+      return {
+        provider: 'livepeer' as const,
+        providerConfigured: true,
+        rtmpIngestBase: customRtmpBase || 'rtmp://rtmp.livepeer.com/live',
+        supportsHls: true,
+      };
+    }
+    if (muxId && muxSecret) {
+      return {
+        provider: 'mux' as const,
+        providerConfigured: true,
+        rtmpIngestBase: customRtmpBase || 'rtmps://global-live.mux.com:443/app',
+        supportsHls: true,
+      };
+    }
+    if (cfAccountId && cfToken) {
+      return {
+        provider: 'cloudflare' as const,
+        providerConfigured: true,
+        rtmpIngestBase: customRtmpBase || 'rtmps://live.cloudflare.com:443/live/',
+        supportsHls: true,
+      };
+    }
+    return {
+      provider: 'manual' as const,
+      providerConfigured: Boolean(customRtmpBase),
+      rtmpIngestBase: customRtmpBase,
+      supportsHls: true,
+    };
+  }
+
+  function generateForgeStreamKey(): string {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const part = (len: number) =>
+      Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    return `frg_live_${part(6)}_${part(10)}`;
+  }
+
+  app.get('/api/stream/config', (_req: Request, res: Response) => {
+    res.json(getStreamProviderConfig());
+  });
+
+  app.post('/api/stream/create', async (req: Request, res: Response) => {
+    const title = clampString((req.body as { title?: unknown })?.title, 120) || 'Forge Live Session';
+    const cfg = getStreamProviderConfig();
+
+    try {
+      if (cfg.provider === 'livepeer') {
+        const key = (process.env.LIVEPEER_API_KEY || '').trim();
+        const resp = await fetch('https://livepeer.studio/api/stream', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name: title }),
+        });
+        if (!resp.ok) {
+          const text = await resp.text();
+          res.status(resp.status).json({ error: `Livepeer error: ${text.slice(0, 200)}` });
+          return;
+        }
+        const data = (await resp.json()) as {
+          streamKey?: string;
+          playbackId?: string;
+        };
+        res.json({
+          provider: 'livepeer',
+          providerConfigured: true,
+          rtmpIngestUrl: cfg.rtmpIngestBase,
+          streamKey: data.streamKey || '',
+          playbackUrl: data.playbackId
+            ? `https://livepeercdn.studio/hls/${data.playbackId}/index.m3u8`
+            : '',
+          note: 'Stream provisioned via Livepeer Studio. Paste the RTMP URL and Stream Key into OBS Studio or StreamYard.',
+        });
+        return;
+      }
+
+      if (cfg.provider === 'mux') {
+        const id = (process.env.MUX_TOKEN_ID || '').trim();
+        const secret = (process.env.MUX_TOKEN_SECRET || '').trim();
+        const basic = Buffer.from(`${id}:${secret}`).toString('base64');
+        const resp = await fetch('https://api.mux.com/video/v1/live-streams', {
+          method: 'POST',
+          headers: {
+            Authorization: `Basic ${basic}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            playback_policy: ['public'],
+            new_asset_settings: { playback_policy: ['public'] },
+          }),
+        });
+        if (!resp.ok) {
+          const text = await resp.text();
+          res.status(resp.status).json({ error: `Mux error: ${text.slice(0, 200)}` });
+          return;
+        }
+        const json = (await resp.json()) as {
+          data?: { stream_key?: string; playback_ids?: Array<{ id?: string }> };
+        };
+        const playbackId = json.data?.playback_ids?.[0]?.id || '';
+        res.json({
+          provider: 'mux',
+          providerConfigured: true,
+          rtmpIngestUrl: cfg.rtmpIngestBase,
+          streamKey: json.data?.stream_key || '',
+          playbackUrl: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : '',
+          note: 'Stream provisioned via Mux Live. Paste the RTMP URL and Stream Key into OBS Studio or StreamYard.',
+        });
+        return;
+      }
+
+      if (cfg.provider === 'cloudflare') {
+        const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+        const token = (process.env.CLOUDFLARE_STREAM_TOKEN || '').trim();
+        const resp = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${accountId}/stream/live_inputs`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ meta: { name: title }, recording: { mode: 'automatic' } }),
+          }
+        );
+        if (!resp.ok) {
+          const text = await resp.text();
+          res.status(resp.status).json({ error: `Cloudflare Stream error: ${text.slice(0, 200)}` });
+          return;
+        }
+        const json = (await resp.json()) as {
+          result?: {
+            uid?: string;
+            rtmps?: { url?: string; streamKey?: string };
+          };
+        };
+        const uid = json.result?.uid || '';
+        res.json({
+          provider: 'cloudflare',
+          providerConfigured: true,
+          rtmpIngestUrl: json.result?.rtmps?.url || cfg.rtmpIngestBase,
+          streamKey: json.result?.rtmps?.streamKey || '',
+          playbackUrl: uid
+            ? `https://videodelivery.net/${uid}/manifest/video.m3u8`
+            : '',
+          note: 'Stream provisioned via Cloudflare Stream. Paste the RTMPS URL and Stream Key into OBS Studio or StreamYard.',
+        });
+        return;
+      }
+
+      // Manual mode (no cloud RTMP API key configured in env yet)
+      res.json({
+        provider: 'manual',
+        providerConfigured: Boolean(cfg.rtmpIngestBase),
+        rtmpIngestUrl: cfg.rtmpIngestBase || '',
+        streamKey: generateForgeStreamKey(),
+        playbackUrl: '',
+        note: cfg.rtmpIngestBase
+          ? 'Using your configured RTMP_INGEST_URL. Add your HLS (.m3u8) or YouTube/Vimeo/Twitch live playback URL below.'
+          : 'No cloud RTMP provider API key is set on the server yet. Paste your own RTMP ingest URL + HLS (.m3u8) playback URL (or a YouTube Live / Vimeo Live / Twitch URL), or add LIVEPEER_API_KEY / MUX_TOKEN_ID / CLOUDFLARE_STREAM_TOKEN to server env for 1-click provisioning.',
+      });
+    } catch (err) {
+      const { status, message } = extractErrorDetails(err);
+      console.error('Stream create error:', status, message);
+      res.status(status).json({ error: message });
+    }
+  });
+
   return app;
 }

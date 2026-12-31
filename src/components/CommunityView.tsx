@@ -229,6 +229,18 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
       {/* Feed */}
       <div className="space-y-4">
+        {visiblePosts.length === 0 ? (
+          <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-12 text-center">
+            <p className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1.5">
+              No discussions yet
+            </p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+              {isCloudActive
+                ? 'Start the first real-time conversation with your cohort above.'
+                : 'Sign in to publish the first live workflow, insight, or question.'}
+            </p>
+          </div>
+        ) : null}
         {visiblePosts.map((post) => {
           const liked = Boolean(likedPostIds[post.id]);
           const displayLikes = post.likesCount + (post.isFeatured && liked ? 1 : 0);

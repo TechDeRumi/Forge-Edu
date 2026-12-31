@@ -9,11 +9,16 @@ import {
 } from 'lucide-react';
 import {
   ApplicationStatus,
+  BroadcastConfig,
+  LiveEvent,
+  LiveEventStatus,
   OrganizationProfile,
   TrainerApplication,
   TrainerCourse,
 } from '../types/campus';
 import { ADMIN_EMAIL } from '../hooks/useTrainerAdmin';
+import { CreateLiveEventInput, StreamServerConfig } from '../hooks/useLiveEvents';
+import { LiveEventsManager } from './LiveEventsManager';
 
 interface AdminPanelViewProps {
   isAdmin: boolean;
@@ -30,9 +35,41 @@ interface AdminPanelViewProps {
     status: 'active' | 'verified' | 'suspended'
   ) => Promise<boolean | void>;
   onDeleteCourse: (courseId: string) => Promise<boolean | void>;
+  liveEventsProps?: {
+    events: LiveEvent[];
+    streamConfig: StreamServerConfig;
+    onProvisionRtmp: (title: string) => Promise<{
+      provider: BroadcastConfig['provider'];
+      providerConfigured: boolean;
+      rtmpIngestUrl: string;
+      streamKey: string;
+      playbackUrl: string;
+      note: string;
+    } | null>;
+    onCreateEvent: (input: CreateLiveEventInput) => Promise<string | null>;
+    onUpdateStatus: (eventId: string, status: LiveEventStatus) => Promise<boolean>;
+    onUpdatePlayback: (
+      eventId: string,
+      playbackUrl: string,
+      streamMode: 'rtmp' | 'external'
+    ) => Promise<boolean>;
+    onLoadBroadcastConfig: (eventId: string) => Promise<BroadcastConfig | null>;
+    onSaveBroadcastConfig: (
+      eventId: string,
+      hostUid: string,
+      config: {
+        provider: BroadcastConfig['provider'];
+        rtmpIngestUrl: string;
+        streamKey: string;
+        playbackUrl?: string;
+      }
+    ) => Promise<boolean>;
+    onDeleteEvent: (eventId: string) => Promise<boolean>;
+    onOpenStage?: (event: LiveEvent) => void;
+  };
 }
 
-type AdminTab = 'pending' | 'approved' | 'rejected' | 'organizations' | 'courses';
+type AdminTab = 'pending' | 'approved' | 'rejected' | 'organizations' | 'courses' | 'live';
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   isAdmin,
@@ -42,6 +79,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   onReviewApplication,
   onReviewOrganization,
   onDeleteCourse,
+  liveEventsProps,
 }) => {
   const [tab, setTab] = useState<AdminTab>('pending');
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
@@ -56,7 +94,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   }, [applications]);
 
   const filteredApps = useMemo(() => {
-    if (tab === 'courses' || tab === 'organizations') return [];
+    if (tab === 'courses' || tab === 'organizations' || tab === 'live') return [];
     return applications.filter((a) => a.status === tab);
   }, [applications, tab]);
 
@@ -134,6 +172,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             { id: 'rejected', label: `Rejected (${counts.rejected})` },
             { id: 'organizations', label: `Organizations (${organizations.length})` },
             { id: 'courses', label: `All Courses (${courses.length})` },
+            { id: 'live', label: `Live Events (${liveEventsProps?.events.length ?? 0})` },
           ] as const
         ).map((item) => (
           <button
@@ -151,7 +190,23 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
       </div>
 
       {/* Applications Queue / Organizations / Courses */}
-      {tab === 'organizations' ? (
+      {tab === 'live' && liveEventsProps ? (
+        <LiveEventsManager
+          events={liveEventsProps.events}
+          hostName="Forge Admin"
+          hostRole="Campus Administrator"
+          streamConfig={liveEventsProps.streamConfig}
+          isAdminView
+          onProvisionRtmp={liveEventsProps.onProvisionRtmp}
+          onCreateEvent={liveEventsProps.onCreateEvent}
+          onUpdateStatus={liveEventsProps.onUpdateStatus}
+          onUpdatePlayback={liveEventsProps.onUpdatePlayback}
+          onLoadBroadcastConfig={liveEventsProps.onLoadBroadcastConfig}
+          onSaveBroadcastConfig={liveEventsProps.onSaveBroadcastConfig}
+          onDeleteEvent={liveEventsProps.onDeleteEvent}
+          onOpenStage={liveEventsProps.onOpenStage}
+        />
+      ) : tab === 'organizations' ? (
         organizations.length === 0 ? (
           <div className="rounded-xl border border-slate-200 dark:border-[#222536] bg-white dark:bg-[#141622] p-12 text-center">
             <p className="font-display text-base font-semibold text-[#0F111A] dark:text-white mb-1">

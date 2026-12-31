@@ -13,6 +13,7 @@ import {
   Menu,
   Moon,
   Plus,
+  Radio,
   Settings,
   Sun,
   Trash2,
@@ -27,19 +28,24 @@ import { CAMPUS_TRACKS } from '../data/curriculum';
 import {
   AttendanceRecord,
   AttendanceStatus,
+  BroadcastConfig,
   CertificateTemplate,
   CourseEnrollment,
   CourseQuiz,
   CourseVideo,
   EnrollmentStatus,
+  LiveEvent,
+  LiveEventStatus,
   OrganizationProfile,
   OrganizationTrainer,
   QuizQuestion,
   TrackName,
   TrainerCourse,
 } from '../types/campus';
+import { CreateLiveEventInput, StreamServerConfig } from '../hooks/useLiveEvents';
 import { CertificateDesigner } from './CertificateDesigner';
 import { QuizBuilder } from './CourseQuizPanel';
+import { LiveEventsManager } from './LiveEventsManager';
 
 interface OrgPortalViewProps {
   organization: OrganizationProfile;
@@ -125,9 +131,41 @@ interface OrgPortalViewProps {
   ) => Promise<boolean | void>;
   onSignOut: () => void;
   onSwitchToCampus: () => void;
+  liveEventsProps?: {
+    events: LiveEvent[];
+    streamConfig: StreamServerConfig;
+    onProvisionRtmp: (title: string) => Promise<{
+      provider: BroadcastConfig['provider'];
+      providerConfigured: boolean;
+      rtmpIngestUrl: string;
+      streamKey: string;
+      playbackUrl: string;
+      note: string;
+    } | null>;
+    onCreateEvent: (input: CreateLiveEventInput) => Promise<string | null>;
+    onUpdateStatus: (eventId: string, status: LiveEventStatus) => Promise<boolean>;
+    onUpdatePlayback: (
+      eventId: string,
+      playbackUrl: string,
+      streamMode: 'rtmp' | 'external'
+    ) => Promise<boolean>;
+    onLoadBroadcastConfig: (eventId: string) => Promise<BroadcastConfig | null>;
+    onSaveBroadcastConfig: (
+      eventId: string,
+      hostUid: string,
+      config: {
+        provider: BroadcastConfig['provider'];
+        rtmpIngestUrl: string;
+        streamKey: string;
+        playbackUrl?: string;
+      }
+    ) => Promise<boolean>;
+    onDeleteEvent: (eventId: string) => Promise<boolean>;
+    onOpenStage?: (event: LiveEvent) => void;
+  };
 }
 
-type OrgNav = 'overview' | 'trainers' | 'courses' | 'credentials' | 'settings';
+type OrgNav = 'overview' | 'trainers' | 'courses' | 'live' | 'credentials' | 'settings';
 type CourseSubTab = 'videos' | 'students' | 'attendance' | 'quiz' | 'certificate';
 
 function todayIso(): string {
@@ -161,6 +199,7 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
   onSaveCertTemplate,
   onSignOut,
   onSwitchToCampus,
+  liveEventsProps,
 }) => {
   const [nav, setNav] = useState<OrgNav>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -443,6 +482,7 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'trainers', label: 'Trainers Team', icon: Users },
     { id: 'courses', label: 'Courses & Cohorts', icon: BookOpen },
+    { id: 'live', label: 'Live Events & RTMP', icon: Radio },
     { id: 'credentials', label: 'Certificates & Badges', icon: Award },
     { id: 'settings', label: 'Organization', icon: Settings },
   ];
@@ -1428,6 +1468,41 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                     passingScore: tpl.passingScore,
                   });
                 }}
+              />
+            </div>
+          )}
+
+          {/* LIVE EVENTS & RTMP */}
+          {nav === 'live' && liveEventsProps && (
+            <div className="space-y-6">
+              <div>
+                <h1 className="font-display text-2xl font-bold tracking-tight">
+                  Live events & RTMP broadcasts
+                </h1>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  Host live cohorts, town halls, and workshops directly on Forge or stream via OBS / StreamYard / vMix.
+                </p>
+              </div>
+              <LiveEventsManager
+                events={liveEventsProps.events}
+                hostName={organization.name}
+                hostRole={
+                  organization.orgType === 'school'
+                    ? 'Partner School'
+                    : 'Partner Company'
+                }
+                orgId={organization.ownerUid}
+                orgName={organization.name}
+                orgType={organization.orgType}
+                streamConfig={liveEventsProps.streamConfig}
+                onProvisionRtmp={liveEventsProps.onProvisionRtmp}
+                onCreateEvent={liveEventsProps.onCreateEvent}
+                onUpdateStatus={liveEventsProps.onUpdateStatus}
+                onUpdatePlayback={liveEventsProps.onUpdatePlayback}
+                onLoadBroadcastConfig={liveEventsProps.onLoadBroadcastConfig}
+                onSaveBroadcastConfig={liveEventsProps.onSaveBroadcastConfig}
+                onDeleteEvent={liveEventsProps.onDeleteEvent}
+                onOpenStage={liveEventsProps.onOpenStage}
               />
             </div>
           )}

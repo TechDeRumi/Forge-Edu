@@ -7,6 +7,7 @@ import {
   GraduationCap,
   HelpCircle,
   Plus,
+  Radio,
   Trash2,
   UserPlus,
   Video,
@@ -17,18 +18,23 @@ import { CAMPUS_TRACKS } from '../data/curriculum';
 import {
   AttendanceRecord,
   AttendanceStatus,
+  BroadcastConfig,
   CertificateTemplate,
   CourseEnrollment,
   CourseQuiz,
   CourseVideo,
   EnrollmentStatus,
+  LiveEvent,
+  LiveEventStatus,
   QuizQuestion,
   TrackName,
   TrainerApplication,
   TrainerCourse,
 } from '../types/campus';
+import { CreateLiveEventInput, StreamServerConfig } from '../hooks/useLiveEvents';
 import { CertificateDesigner } from './CertificateDesigner';
 import { QuizBuilder } from './CourseQuizPanel';
+import { LiveEventsManager } from './LiveEventsManager';
 
 interface TrainerStudioViewProps {
   isSignedIn: boolean;
@@ -89,6 +95,38 @@ interface TrainerStudioViewProps {
     courseId: string,
     template: Omit<CertificateTemplate, 'courseId' | 'updatedAtMs'>
   ) => Promise<boolean | void>;
+  liveEventsProps?: {
+    events: LiveEvent[];
+    streamConfig: StreamServerConfig;
+    onProvisionRtmp: (title: string) => Promise<{
+      provider: BroadcastConfig['provider'];
+      providerConfigured: boolean;
+      rtmpIngestUrl: string;
+      streamKey: string;
+      playbackUrl: string;
+      note: string;
+    } | null>;
+    onCreateEvent: (input: CreateLiveEventInput) => Promise<string | null>;
+    onUpdateStatus: (eventId: string, status: LiveEventStatus) => Promise<boolean>;
+    onUpdatePlayback: (
+      eventId: string,
+      playbackUrl: string,
+      streamMode: 'rtmp' | 'external'
+    ) => Promise<boolean>;
+    onLoadBroadcastConfig: (eventId: string) => Promise<BroadcastConfig | null>;
+    onSaveBroadcastConfig: (
+      eventId: string,
+      hostUid: string,
+      config: {
+        provider: BroadcastConfig['provider'];
+        rtmpIngestUrl: string;
+        streamKey: string;
+        playbackUrl?: string;
+      }
+    ) => Promise<boolean>;
+    onDeleteEvent: (eventId: string) => Promise<boolean>;
+    onOpenStage?: (event: LiveEvent) => void;
+  };
 }
 
 type StudioTab = 'videos' | 'students' | 'attendance' | 'quiz' | 'certificate';
@@ -118,6 +156,7 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
   onSaveQuiz,
   onLoadCertTemplate,
   onSaveCertTemplate,
+  liveEventsProps,
 }) => {
   // Application form state
   const [specialty, setSpecialty] = useState<TrackName>(application?.specialty || 'AI Strategy');
@@ -127,6 +166,7 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
   const [applying, setApplying] = useState(false);
 
   // Verified studio state
+  const [studioMode, setStudioMode] = useState<'courses' | 'live'>('courses');
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [studioTab, setStudioTab] = useState<StudioTab>('videos');
   const [showNewCourse, setShowNewCourse] = useState(false);
@@ -537,15 +577,62 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setShowNewCourse(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>New course</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto flex-wrap">
+          {liveEventsProps && (
+            <div className="inline-flex items-center p-1 rounded-lg bg-slate-200/80 dark:bg-[#141622] border border-slate-200 dark:border-[#222536]">
+              <button
+                onClick={() => setStudioMode('courses')}
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  studioMode === 'courses'
+                    ? 'bg-white dark:bg-[#5045C8] text-[#0F111A] dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Courses
+              </button>
+              <button
+                onClick={() => setStudioMode('live')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                  studioMode === 'live'
+                    ? 'bg-white dark:bg-[#5045C8] text-[#0F111A] dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <Radio className="w-3.5 h-3.5" />
+                <span>Live & RTMP</span>
+              </button>
+            </div>
+          )}
+
+          {studioMode === 'courses' && (
+            <button
+              onClick={() => setShowNewCourse(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New course</span>
+            </button>
+          )}
+        </div>
       </div>
 
+      {studioMode === 'live' && liveEventsProps ? (
+        <LiveEventsManager
+          events={liveEventsProps.events}
+          hostName={application.displayName}
+          hostRole={`Verified Trainer · ${application.specialty}`}
+          streamConfig={liveEventsProps.streamConfig}
+          onProvisionRtmp={liveEventsProps.onProvisionRtmp}
+          onCreateEvent={liveEventsProps.onCreateEvent}
+          onUpdateStatus={liveEventsProps.onUpdateStatus}
+          onUpdatePlayback={liveEventsProps.onUpdatePlayback}
+          onLoadBroadcastConfig={liveEventsProps.onLoadBroadcastConfig}
+          onSaveBroadcastConfig={liveEventsProps.onSaveBroadcastConfig}
+          onDeleteEvent={liveEventsProps.onDeleteEvent}
+          onOpenStage={liveEventsProps.onOpenStage}
+        />
+      ) : (
+      <>
       {/* New Course Drawer / Panel */}
       {showNewCourse && (
         <form
@@ -1132,6 +1219,8 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
             </div>
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   );

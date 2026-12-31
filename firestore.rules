@@ -1029,5 +1029,247 @@ service cloud.firestore {
         );
       }
     }
+
+    // ------------------------------------------------------------------
+    // Live Events, Private RTMP Broadcast Config, RSVPs & Live Chat
+    // ------------------------------------------------------------------
+    function isEventOwner(eventId) {
+      return isVerified()
+        && exists(/databases/$(database)/documents/liveEvents/$(eventId))
+        && get(/databases/$(database)/documents/liveEvents/$(eventId)).data.hostUid == request.auth.uid;
+    }
+
+    function isValidLiveEvent(data) {
+      return isValidId(data.hostUid)
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.host is string
+        && data.host.size() >= 2
+        && data.host.size() <= 100
+        && (!('hostRole' in data) || (data.hostRole is string && data.hostRole.size() <= 100))
+        && (!('orgId' in data) || (data.orgId is string && data.orgId.size() <= 128))
+        && (!('orgName' in data) || (data.orgName is string && data.orgName.size() <= 120))
+        && (!('orgType' in data) || (data.orgType is string && data.orgType in ['school', 'company']))
+        && data.dateLabel is string
+        && data.dateLabel.size() >= 2
+        && data.dateLabel.size() <= 80
+        && data.isoStart is string
+        && data.isoStart.size() >= 10
+        && data.isoStart.size() <= 40
+        && data.durationMinutes is number
+        && data.durationMinutes >= 5
+        && data.durationMinutes <= 720
+        && data.category is string
+        && data.category in ['Masterclass', 'Workshop', 'Live Q&A', 'Executive Briefing']
+        && data.status is string
+        && data.status in ['scheduled', 'live', 'ended']
+        && data.streamMode is string
+        && data.streamMode in ['rtmp', 'external']
+        && (!('playbackUrl' in data) || (data.playbackUrl is string && data.playbackUrl.size() <= 500))
+        && data.attendeesCount is number
+        && data.attendeesCount >= 0
+        && (!('image' in data) || (data.image is string && data.image.size() <= 500))
+        && data.summary is string
+        && data.summary.size() >= 5
+        && data.summary.size() <= 1500
+        && (!('programId' in data) || (data.programId is string && data.programId.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBroadcastConfig(data) {
+      return isValidId(data.hostUid)
+        && data.provider is string
+        && data.provider in ['manual', 'livepeer', 'mux', 'cloudflare']
+        && data.rtmpIngestUrl is string
+        && data.rtmpIngestUrl.size() <= 500
+        && data.streamKey is string
+        && data.streamKey.size() <= 200
+        && (!('playbackUrl' in data) || (data.playbackUrl is string && data.playbackUrl.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveChatMessage(data) {
+      return isValidId(data.authorId)
+        && data.authorId == request.auth.uid
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && (!('authorRole' in data) || (data.authorRole is string && data.authorRole.size() <= 80))
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidToolkitItem(data) {
+      return isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 100
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.category is string
+        && data.category in ['Prompt Framework', 'Workflow Automation', 'Governance Checklist', 'Strategy Template']
+        && data.roleFit is string
+        && data.roleFit.size() >= 2
+        && data.roleFit.size() <= 80
+        && data.estimatedSaved is string
+        && data.estimatedSaved.size() >= 2
+        && data.estimatedSaved.size() <= 40
+        && data.summary is string
+        && data.summary.size() >= 5
+        && data.summary.size() <= 400
+        && data.content is string
+        && data.content.size() >= 10
+        && data.content.size() <= 6000
+        && data.createdAt is timestamp;
+    }
+
+    match /liveEvents/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+
+      allow create: if isValidId(eventId)
+        && isValidLiveEvent(incoming())
+        && incoming().hostUid == request.auth.uid
+        && incoming().attendeesCount == 0
+        && (isVerifiedTrainer() || isRegisteredOrg() || isAdmin())
+        && incoming().keys().hasAll(['title', 'host', 'hostUid', 'dateLabel', 'isoStart', 'durationMinutes', 'category', 'status', 'streamMode', 'attendeesCount', 'summary', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['title', 'host', 'hostRole', 'hostUid', 'orgId', 'orgName', 'orgType', 'dateLabel', 'isoStart', 'durationMinutes', 'category', 'status', 'streamMode', 'playbackUrl', 'attendeesCount', 'image', 'summary', 'programId', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(eventId)
+        && isVerified()
+        && isValidLiveEvent(incoming())
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            (existing().hostUid == request.auth.uid || isAdmin())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'host', 'hostRole', 'dateLabel', 'isoStart', 'durationMinutes', 'category', 'status', 'streamMode', 'playbackUrl', 'image', 'summary', 'programId', 'updatedAt'])
+          )
+          || (
+            incoming().attendeesCount == existing().attendeesCount + 1
+            && !exists(/databases/$(database)/documents/liveEvents/$(eventId)/rsvps/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/liveEvents/$(eventId)/rsvps/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attendeesCount', 'updatedAt'])
+          )
+          || (
+            incoming().attendeesCount == existing().attendeesCount - 1
+            && exists(/databases/$(database)/documents/liveEvents/$(eventId)/rsvps/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/liveEvents/$(eventId)/rsvps/$(request.auth.uid))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attendeesCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(eventId) && (
+        (isVerified() && existing().hostUid == request.auth.uid)
+        || isAdmin()
+      );
+
+      // Private Host-Only RTMP Broadcast Config (Stream Key NEVER public)
+      match /broadcast/{docId} {
+        allow get: if isValidId(eventId) && docId == 'config' && (isEventOwner(eventId) || isAdmin());
+        allow list: if false;
+
+        allow create: if isValidId(eventId)
+          && docId == 'config'
+          && isValidBroadcastConfig(incoming())
+          && (isEventOwner(eventId) || isAdmin())
+          && incoming().hostUid == get(/databases/$(database)/documents/liveEvents/$(eventId)).data.hostUid
+          && incoming().keys().hasAll(['hostUid', 'provider', 'rtmpIngestUrl', 'streamKey', 'updatedAt'])
+          && incoming().keys().hasOnly(['hostUid', 'provider', 'rtmpIngestUrl', 'streamKey', 'playbackUrl', 'updatedAt'])
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(eventId)
+          && docId == 'config'
+          && isValidBroadcastConfig(incoming())
+          && (isEventOwner(eventId) || isAdmin())
+          && incoming().hostUid == existing().hostUid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['provider', 'rtmpIngestUrl', 'streamKey', 'playbackUrl', 'updatedAt']);
+
+        allow delete: if isValidId(eventId) && docId == 'config' && (isEventOwner(eventId) || isAdmin());
+      }
+
+      // Atomic RSVP entries
+      match /rsvps/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && (
+          isOwner(userId) || isEventOwner(eventId) || isAdmin()
+        );
+        allow list: if isValidId(eventId) && (isEventOwner(eventId) || isAdmin());
+
+        allow create: if isValidId(eventId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && incoming().userId == userId
+          && incoming().userId == request.auth.uid
+          && incoming().keys().hasAll(['userId', 'createdAt'])
+          && incoming().keys().hasOnly(['userId', 'createdAt'])
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/liveEvents/$(eventId))
+          && getAfter(/databases/$(database)/documents/liveEvents/$(eventId)).data.attendeesCount
+             == get(/databases/$(database)/documents/liveEvents/$(eventId)).data.attendeesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isValidId(eventId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/liveEvents/$(eventId))
+          && getAfter(/databases/$(database)/documents/liveEvents/$(eventId)).data.attendeesCount
+             == get(/databases/$(database)/documents/liveEvents/$(eventId)).data.attendeesCount - 1;
+      }
+
+      // Real-time Live Stage Chat
+      match /chat/{messageId} {
+        allow get: if isValidId(eventId) && isValidId(messageId);
+        allow list: if isValidId(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(messageId)
+          && isVerified()
+          && isValidLiveChatMessage(incoming())
+          && incoming().keys().hasAll(['authorId', 'authorName', 'body', 'createdAt'])
+          && incoming().keys().hasOnly(['authorId', 'authorName', 'authorRole', 'body', 'createdAt'])
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isValidId(eventId) && isValidId(messageId) && (
+          (isVerified() && existing().authorId == request.auth.uid)
+          || isEventOwner(eventId)
+          || isAdmin()
+        );
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Real-Time Shared Toolkit Library
+    // ------------------------------------------------------------------
+    match /toolkitItems/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+
+      allow create: if isValidId(itemId)
+        && isValidToolkitItem(incoming())
+        && incoming().authorUid == request.auth.uid
+        && (isVerifiedTrainer() || isRegisteredOrg() || isAdmin())
+        && incoming().keys().hasAll(['authorUid', 'authorName', 'title', 'category', 'roleFit', 'estimatedSaved', 'summary', 'content', 'createdAt'])
+        && incoming().keys().hasOnly(['authorUid', 'authorName', 'title', 'category', 'roleFit', 'estimatedSaved', 'summary', 'content', 'createdAt'])
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isValidId(itemId) && (
+        (isVerified() && existing().authorUid == request.auth.uid)
+        || isAdmin()
+      );
+    }
   }
 }
