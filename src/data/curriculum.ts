@@ -15,6 +15,7 @@ export const IMAGES = {
   aiAgents: '/src/assets/images/course_ai_agents_1798368623013.jpg',
   responsibleAi: '/src/assets/images/course_responsible_ai_1798368623260.jpg',
   creativeGenAi: '/src/assets/images/course_creative_genai_1798368627575.jpg',
+  aiTrainer: '/src/assets/images/ai_trainer_studio_1798736888316.jpg',
 };
 
 /**
@@ -66,58 +67,6 @@ export const PROGRAMS: Program[] = [
               'Weekly client status brief (120 min, Low verification risk): AI summarizes CRM notes and highlights stalled milestones before my 15-minute review.',
             xp: 60,
             isAiTrainerLesson: true,
-            slides: [
-              {
-                timeSec: 0,
-                heading: 'Why AI Pilots Stall Early',
-                bullets: [
-                  'Most teams choose impressive demos instead of repetitive bottlenecks.',
-                  'High ROI starts inside workflows you already run every single week.',
-                  'Model capability is rarely the constraint — workflow clarity is.',
-                ],
-                framework: 'Focus Rule: Workflow > Model Hype',
-              },
-              {
-                timeSec: 75,
-                heading: 'The 5× Verification Speed Test',
-                bullets: [
-                  'Start with tasks that are slow to draft but fast to verify.',
-                  'Ideal ratio: reviewing an AI output takes 20% of drafting time.',
-                  'Avoid blind automation on high-stakes, irreversible decisions.',
-                ],
-                framework: 'Draft Time vs. Review Time',
-              },
-              {
-                timeSec: 180,
-                heading: 'Context Engineering Beats Clever Prompts',
-                bullets: [
-                  'Supply exact audience, hard constraints, and verified source data.',
-                  'Define the output layout before asking the model to write prose.',
-                  'Treat the AI like a sharp junior analyst receiving a clear brief.',
-                ],
-                framework: 'Audience · Data · Constraints · Schema',
-              },
-              {
-                timeSec: 310,
-                heading: 'Scale Through a Quality Rubric',
-                bullets: [
-                  'Test every workflow against a 3-point QA check before team rollout.',
-                  'Verify facts, tone consistency, and data privacy boundaries.',
-                  'Share validated blueprints inside one searchable team library.',
-                ],
-                framework: 'Pilot -> Audit -> Standardize',
-              },
-              {
-                timeSec: 410,
-                heading: 'Your Friday Pilot Assignment',
-                bullets: [
-                  'List two recurring weekly workflows taking 90+ minutes.',
-                  'Rate each Low / Medium / High on verification difficulty.',
-                  'Select one Low-risk draft step to pilot before Friday.',
-                ],
-                framework: 'Action: 1 Pilot This Week',
-              },
-            ],
             transcript: [
               { timeSec: 0, label: '00:00', text: 'Most organizations stall not because the technology is weak, but because they pick the wrong first workflow.' },
               { timeSec: 75, label: '01:15', text: 'Start by auditing tasks where reviewing an answer takes one-fifth the time of producing it from scratch.' },

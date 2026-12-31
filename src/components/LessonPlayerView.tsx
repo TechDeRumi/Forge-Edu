@@ -34,12 +34,12 @@ import {
   Lesson,
   LessonNoteRecord,
   LessonProgressRecord,
-  LessonSlide,
   Program,
   QuizAttemptRecord,
   TrainerCourse,
   TranslationLanguage,
 } from '../types/campus';
+import { IMAGES } from '../data/curriculum';
 import { toYouTubeEmbed } from '../utils/courseAdapter';
 import { CourseQuiz } from '../types/campus';
 import { QuizRunner } from './CourseQuizPanel';
@@ -284,23 +284,6 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
     }
     return found;
   }, [lesson.transcript, elapsedSec, aiStageMode, activeCueIndex]);
-
-  const activeSlide: LessonSlide | null = useMemo(() => {
-    if (!activeCue) return null;
-    if (lesson.slides && lesson.slides.length > 0) {
-      let found = lesson.slides[0];
-      for (const s of lesson.slides) {
-        if (activeCue.timeSec >= s.timeSec) found = s;
-      }
-      return found;
-    }
-    return {
-      timeSec: activeCue.timeSec,
-      heading: lesson.title,
-      bullets: lesson.keyTakeaways.slice(0, 3),
-      framework: program.track,
-    };
-  }, [lesson.slides, lesson.title, lesson.keyTakeaways, program.track, activeCue]);
 
   const fetchSpeechDataUrl = useCallback(async (text: string, cacheKey: string): Promise<string> => {
     const cached = audioCacheRef.current.get(cacheKey);
@@ -787,121 +770,96 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 </div>
               </div>
             ) : aiStageMode ? (
-              /* AI Video Trainer Studio Stage */
-              <div className="relative aspect-[16/9] w-full overflow-hidden bg-gradient-to-br from-[#0F1221] via-[#13172B] to-[#0B0D16] flex flex-col">
-                <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-4 p-4 sm:p-6 pb-16">
-                  {/* Left: AI Trainer Presenter Frame */}
-                  <div className="md:col-span-5 relative rounded-xl overflow-hidden border border-white/10 bg-[#0A0C14] flex flex-col justify-end">
-                    <MediaThumb
-                      src={program.heroImage || program.image}
-                      alt="AI Trainer"
-                      className="absolute inset-0 w-full h-full"
-                      imgClassName={`object-cover object-center transition-transform duration-700 ${
-                        audioSpeaking ? 'scale-[1.04]' : 'scale-100'
-                      }`}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-black/20" />
+              /* AI Video Trainer Studio Stage — zero overlap, clean AI-made teaching points */
+              <div className="w-full bg-[#0B0D16] flex flex-col">
+                {/* 1. Full-width 16:9 AI Trainer Video Frame */}
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#0A0C14] group">
+                  <MediaThumb
+                    src={IMAGES.aiTrainer}
+                    alt={`AI Trainer ${lesson.instructor}`}
+                    className="w-full h-full"
+                    imgClassName={`object-cover object-top transition-transform duration-700 ${
+                      audioSpeaking ? 'scale-[1.035]' : 'scale-100'
+                    }`}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D16]/85 via-transparent to-black/25 pointer-events-none" />
 
-                    <div className="relative z-10 p-3.5 sm:p-4 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-[11px] font-medium text-[#BDC845]">
-                            Forge AI Trainer
-                          </p>
-                          <p className="text-xs font-semibold text-white truncate">
-                            {lesson.instructor}
-                          </p>
-                        </div>
-
-                        {/* Equalizer waveform when speaking */}
-                        <div className="flex items-end gap-0.5 h-5" aria-hidden="true">
-                          {[0.45, 0.9, 0.65, 1, 0.5].map((scale, i) => (
-                            <span
-                              key={i}
-                              className={`w-1 rounded-full transition-all duration-150 ${
-                                audioSpeaking
-                                  ? 'bg-[#BDC845] animate-pulse'
-                                  : 'bg-white/30'
-                              }`}
-                              style={{
-                                height: audioSpeaking ? `${Math.round(scale * 18)}px` : '4px',
-                                animationDelay: `${i * 90}ms`,
-                              }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      <p className="text-[11px] text-slate-300 font-mono tabular-nums">
-                        {audioLoading
-                          ? 'Synthesizing studio voice…'
-                          : audioSpeaking
-                          ? `Teaching slide ${Math.min(activeCueIndex + 1, lesson.transcript.length)} / ${lesson.transcript.length}`
-                          : audioError
-                          ? 'Voice paused — see notice below'
-                          : 'Press play to hear lesson'}
-                      </p>
-                    </div>
+                  {/* Minimal Top Label */}
+                  <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-3 pointer-events-none">
+                    <span className="text-xs font-medium text-white/90 bg-black/50 backdrop-blur-sm px-2.5 py-1 rounded-md">
+                      AI Video Trainer · {lesson.instructor}
+                    </span>
+                    <span className="font-mono text-xs text-white/85 bg-black/50 backdrop-blur-sm px-2.5 py-1 rounded-md tabular-nums">
+                      Point {String(Math.min(activeCueIndex + 1, Math.max(lesson.transcript.length, 1))).padStart(2, '0')} /{' '}
+                      {String(lesson.transcript.length).padStart(2, '0')}
+                    </span>
                   </div>
 
-                  {/* Right: Synced Teaching Slide Board */}
-                  <div className="hidden md:flex md:col-span-7 rounded-xl border border-white/10 bg-[#151829]/90 p-5 flex-col justify-between">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="font-mono text-[#BDC845] tabular-nums">
-                          Chapter 0{Math.min(activeCueIndex + 1, lesson.transcript.length)} / 0
-                          {lesson.transcript.length}
-                        </span>
-                        <span>{program.track}</span>
-                      </div>
-
-                      {activeSlide && (
-                        <>
-                          <h2 className="font-display text-lg lg:text-xl font-bold text-white leading-snug">
-                            {activeSlide.heading}
-                          </h2>
-                          <ul className="space-y-2.5 pt-1">
-                            {activeSlide.bullets.map((bullet, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-start gap-2.5 text-xs lg:text-sm text-slate-200 leading-relaxed"
-                              >
-                                <span className="font-mono text-[11px] text-[#BDC845] mt-0.5 tabular-nums">
-                                  0{idx + 1}
-                                </span>
-                                <span>{bullet}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
+                  {/* Center Play / Pause Hit Target */}
+                  <button
+                    onClick={handleTogglePlay}
+                    aria-label={audioSpeaking || audioLoading ? 'Pause AI trainer' : 'Play AI trainer'}
+                    className="absolute inset-0 flex items-center justify-center focus:outline-none"
+                  >
+                    <span
+                      className={`w-16 h-16 rounded-full bg-[#5045C8]/95 hover:bg-[#5045C8] text-white flex items-center justify-center shadow-2xl transition-all duration-200 ${
+                        audioSpeaking
+                          ? 'opacity-0 group-hover:opacity-100 scale-95'
+                          : 'opacity-100 scale-100'
+                      }`}
+                    >
+                      {audioLoading ? (
+                        <Loader2 className="w-7 h-7 animate-spin" />
+                      ) : audioSpeaking ? (
+                        <Pause className="w-7 h-7 fill-current" />
+                      ) : (
+                        <Play className="w-7 h-7 fill-current ml-0.5" />
                       )}
-                    </div>
+                    </span>
+                  </button>
 
-                    {activeSlide?.framework && (
-                      <div className="pt-3 mt-3 border-t border-white/10 flex items-center justify-between gap-3">
-                        <span className="text-[11px] font-mono text-[#A5B4FC] truncate">
-                          {activeSlide.framework}
-                        </span>
-                        <span className="text-[11px] text-slate-400 shrink-0 tabular-nums">
-                          {activeCue?.label || '00:00'}
-                        </span>
-                      </div>
-                    )}
+                  {/* Minimal Bottom Voice Bar inside video frame */}
+                  <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-3 pointer-events-none">
+                    <p className="text-xs text-white/90 font-medium truncate">
+                      {audioLoading
+                        ? 'Generating trainer voice…'
+                        : audioSpeaking
+                        ? `Speaking point ${Math.min(activeCueIndex + 1, lesson.transcript.length)}`
+                        : audioError
+                        ? 'Voice paused — review notice below'
+                        : 'Press play to start lesson'}
+                    </p>
+                    <div className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                      {[0.4, 0.9, 0.6, 1, 0.5].map((scale, i) => (
+                        <span
+                          key={i}
+                          className={`w-1 rounded-full transition-all duration-150 ${
+                            audioSpeaking ? 'bg-[#BDC845]' : 'bg-white/35'
+                          }`}
+                          style={{
+                            height: audioSpeaking ? `${Math.round(scale * 16)}px` : '4px',
+                          }}
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Live caption strip */}
+                {/* 2. Dedicated Active Caption Band (Normal flow — zero overlap) */}
                 {captionsOn && activeCue && (
-                  <div className="absolute bottom-14 left-4 right-4 flex justify-center pointer-events-none">
-                    <p className="max-w-2xl text-center text-xs sm:text-sm font-medium text-white bg-black/80 px-4 py-1.5 rounded-lg leading-snug backdrop-blur-sm">
+                  <div className="px-5 py-3.5 bg-[#101322] border-t border-white/10">
+                    <p className="text-sm sm:text-[15px] text-white leading-relaxed">
+                      <span className="font-mono text-xs text-[#BDC845] mr-2.5 tabular-nums">
+                        {activeCue.label}
+                      </span>
                       {activeCue.text}
                     </p>
                   </div>
                 )}
 
-                {/* Bottom Transport Bar */}
-                <div className="absolute bottom-0 inset-x-0 px-4 sm:px-5 pb-3 pt-6 bg-gradient-to-t from-black/95 to-transparent space-y-1.5">
-                  <div className="flex items-center gap-1">
+                {/* 3. Dedicated Transport Bar (Normal flow — zero overlap) */}
+                <div className="px-4 sm:px-5 py-3 bg-[#0B0D16] border-t border-white/10 space-y-2.5">
+                  <div className="flex items-center gap-1.5">
                     {lesson.transcript.map((cue, idx) => {
                       const active = idx === activeCueIndex;
                       const past = idx < activeCueIndex;
@@ -910,7 +868,7 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                           key={cue.timeSec}
                           onClick={() => handleJumpCue(idx)}
                           title={`${cue.label}: ${cue.text}`}
-                          aria-label={`Jump to chapter ${idx + 1}`}
+                          aria-label={`Jump to point ${idx + 1}`}
                           className={`h-1.5 flex-1 rounded-full transition-colors ${
                             active
                               ? 'bg-[#BDC845]'
@@ -924,11 +882,11 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between gap-3 text-white text-xs">
-                    <div className="flex items-center gap-1.5 sm:gap-2.5">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
                       <button
                         onClick={handleTogglePlay}
                         aria-label={audioSpeaking || audioLoading ? 'Pause trainer' : 'Play trainer'}
-                        className="p-1.5 hover:text-[#BDC845] transition-colors"
+                        className="p-1.5 rounded hover:bg-white/10 hover:text-[#BDC845] transition-colors"
                       >
                         {audioLoading ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -940,8 +898,8 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                       </button>
                       <button
                         onClick={() => handleJumpCue(Math.max(0, activeCueIndex - 1))}
-                        aria-label="Previous chapter"
-                        className="p-1.5 hover:text-[#BDC845] transition-colors"
+                        aria-label="Previous point"
+                        className="p-1.5 rounded hover:bg-white/10 hover:text-[#BDC845] transition-colors"
                       >
                         <SkipBack className="w-4 h-4" />
                       </button>
@@ -949,8 +907,8 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                         onClick={() =>
                           handleJumpCue(Math.min(lesson.transcript.length - 1, activeCueIndex + 1))
                         }
-                        aria-label="Next chapter"
-                        className="p-1.5 hover:text-[#BDC845] transition-colors"
+                        aria-label="Next point"
+                        className="p-1.5 rounded hover:bg-white/10 hover:text-[#BDC845] transition-colors"
                       >
                         <SkipForward className="w-4 h-4" />
                       </button>
@@ -962,20 +920,20 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                           setElapsedSec(0);
                         }}
                         aria-label="Restart lesson"
-                        className="p-1.5 hover:text-[#BDC845] transition-colors hidden sm:inline-flex"
+                        className="p-1.5 rounded hover:bg-white/10 hover:text-[#BDC845] transition-colors hidden sm:inline-flex"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                       </button>
-                      <span className="font-mono tabular-nums text-slate-200 ml-1">
+                      <span className="font-mono tabular-nums text-slate-300 ml-1 whitespace-nowrap">
                         {activeCue?.label || '00:00'} / {lesson.durationLabel}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 sm:gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       <button
                         onClick={() => setMuted((m) => !m)}
                         aria-label={muted ? 'Unmute' : 'Mute'}
-                        className="p-1.5 text-slate-300 hover:text-white transition-colors"
+                        className="p-1.5 rounded text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
                       >
                         {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                       </button>
@@ -993,13 +951,59 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                         onClick={() => setCaptionsOn((c) => !c)}
                         aria-label="Toggle captions"
                         className={`p-1.5 rounded transition-colors ${
-                          captionsOn ? 'text-[#BDC845]' : 'text-slate-400 hover:text-white'
+                          captionsOn
+                            ? 'text-[#BDC845] bg-white/10'
+                            : 'text-slate-400 hover:bg-white/10 hover:text-white'
                         }`}
                       >
                         <Subtitles className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
+                </div>
+
+                {/* 4. Clean AI-Made Teaching Points (replaces presentation slides) */}
+                <div className="p-4 sm:p-5 bg-[#111424] border-t border-white/10 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#BDC845]">
+                      AI Teaching Points
+                    </p>
+                    <span className="text-xs text-slate-400 tabular-nums">
+                      Click any point to listen
+                    </span>
+                  </div>
+
+                  <ol className="space-y-2">
+                    {lesson.transcript.map((cue, idx) => {
+                      const isCurrent = idx === activeCueIndex;
+                      return (
+                        <li key={`${cue.timeSec}-${idx}`}>
+                          <button
+                            onClick={() => handleJumpCue(idx)}
+                            className={`w-full text-left flex items-start gap-3 px-3.5 py-2.5 rounded-lg border transition-colors ${
+                              isCurrent
+                                ? 'bg-[#5045C8]/20 border-[#5045C8]/60 text-white'
+                                : 'bg-white/[0.03] border-white/[0.07] text-slate-300 hover:bg-white/[0.07] hover:text-white'
+                            }`}
+                          >
+                            <span
+                              className={`font-mono text-xs font-semibold tabular-nums mt-0.5 shrink-0 ${
+                                isCurrent ? 'text-[#BDC845]' : 'text-slate-500'
+                              }`}
+                            >
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <span className="flex-1 text-xs sm:text-sm leading-relaxed">
+                              {cue.text}
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0 mt-0.5">
+                              {cue.label}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
                 </div>
               </div>
             ) : (
@@ -1135,7 +1139,7 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
 
             {/* Inline AI voice notice if API returns an error */}
             {audioError && (
-              <div className="px-5 py-2.5 bg-rose-500/15 border-t border-rose-500/30 text-xs text-rose-200">
+              <div className="px-5 py-2.5 bg-rose-500/15 border-t border-rose-500/30 text-xs text-rose-700 dark:text-rose-200">
                 Voice playback error: {audioError}
               </div>
             )}
