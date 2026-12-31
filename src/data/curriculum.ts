@@ -31,35 +31,35 @@ export const PROGRAMS: Program[] = [
     track: 'AI Strategy',
     partnerLabel: 'Joint Tech Credential Track',
     level: 'Leadership',
-    durationLabel: '6 micro-lessons · 50m',
+    durationLabel: '6 AI lessons · 26m',
     instructor: 'Elena Morales',
     instructorRole: 'Co-Founder & AI Strategy Director',
     image: IMAGES.aiInnovation,
     heroImage: IMAGES.hero,
     description:
-      'Build practical executive judgment around generative AI, workflow redesign, prompt architecture, and organization-wide adoption without heavy theory.',
+      'Build practical AI judgment around generative AI, clear prompting, workflow redesign, and team adoption through short 4–5 minute AI trainer videos.',
     outcome: 'Ship an actionable 90-day AI transformation roadmap for your team.',
     modules: [
       {
         id: 'm1',
         index: '01',
         title: 'Welcome to the Era of Applied AI',
-        description: 'Establish realistic mental models, capability boundaries, and rapid adoption habits.',
+        description: 'Short, simple lessons on realistic AI habits, prompting, and verification.',
         lessons: [
           {
             id: 'ai-1-1',
             title: 'Strategic Fundamentals of Generative AI',
-            durationSec: 465,
-            durationLabel: '7:45',
+            durationSec: 270,
+            durationLabel: '4:30',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'Understand where foundation models excel, why context beats model size in everyday operations, and how to separate high-ROI workflows from hype.',
+              'Understand where AI helps most, why clear context beats clever prompts, and how to pick one simple first workflow.',
             keyTakeaways: [
-              'Evaluate every task across three axes: ambiguity, verification speed, and repetition volume.',
-              'Treat generative models as junior analysts that require structured briefs and review gates.',
-              'Replace vague policy bans with small, audited sandbox pilots inside one business unit.',
+              'Start with tasks that are slow to draft but fast to check.',
+              'Give AI clear context, audience, and constraints like a junior analyst.',
+              'Run one small weekly pilot before scaling across a team.',
             ],
             exercisePrompt:
               'List two recurring weekly workflows on your team that take over 90 minutes. Classify each by verification difficulty (Low / Medium / High) and define the single highest-value draft step AI could prepare.',
@@ -68,11 +68,10 @@ export const PROGRAMS: Program[] = [
             xp: 60,
             isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'Most organizations stall not because the technology is weak, but because they pick the wrong first workflow.' },
-              { timeSec: 75, label: '01:15', text: 'Start by auditing tasks where reviewing an answer takes one-fifth the time of producing it from scratch.' },
-              { timeSec: 180, label: '03:00', text: 'Context engineering matters more than clever wording. Supply audience, constraints, source data, and output structure.' },
-              { timeSec: 310, label: '05:10', text: 'Build a lightweight quality rubric before scaling any prompt to ten colleagues.' },
-              { timeSec: 410, label: '06:50', text: 'Your assignment this lesson: map two weekly bottlenecks and mark one as your pilot for Friday.' },
+              { timeSec: 0, label: '00:00', text: 'Most teams stall with AI because they pick flashy demos instead of one simple weekly task.' },
+              { timeSec: 70, label: '01:10', text: 'Start with work that takes a long time to write, but only a couple minutes to review.' },
+              { timeSec: 145, label: '02:25', text: 'Clear context beats clever prompts. Always tell the AI who the reader is and what facts to use.' },
+              { timeSec: 215, label: '03:35', text: 'Pick one low-risk draft step to test this week and check the output before sharing it.' },
             ],
             resources: [
               {
@@ -90,28 +89,29 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-1-2',
             title: 'Structured Prompt Architecture for Business',
-            durationSec: 540,
-            durationLabel: '9:00',
+            durationSec: 285,
+            durationLabel: '4:45',
             type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'Move beyond one-line queries with repeatable five-part prompt blueprints designed for analytical consistency and clean formatting.',
+              'Use a simple five-part prompt structure—Role, Goal, Context, Rules, and Format—to get reliable answers on the first try.',
             keyTakeaways: [
-              'Always anchor Role, Objective, Context, Constraints, and Output Schema.',
-              'Include one concrete gold-standard example whenever tone or formatting matters.',
-              'Use chained reasoning steps for pricing comparisons, risk reviews, and executive memos.',
+              'Always include Role, Goal, Context, Rules, and Output Format.',
+              'Paste one short example whenever tone or layout matters.',
+              'Save working prompts in a shared team list so everyone improves faster.',
             ],
             exercisePrompt:
               'Rewrite one prompt you regularly use using the 5-part blueprint (Role, Objective, Context, Constraints, Schema) and note the biggest quality jump you observed.',
             exerciseExample:
               'Added exact JSON-free table columns and restricted tone to concise board memo prose; cut editing time from 20 min to 3 min.',
             xp: 60,
+            isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'A prompt is simply a miniature specification document written for a fast collaborator.' },
-              { timeSec: 120, label: '02:00', text: 'When outputs feel generic, check whether you omitted negative constraints or target reader context.' },
-              { timeSec: 280, label: '04:40', text: 'One real example from your own archive outperforms three paragraphs of abstract style instructions.' },
-              { timeSec: 420, label: '07:00', text: 'Save validated prompts in a shared team library so improvements compound across the company.' },
+              { timeSec: 0, label: '00:00', text: 'Think of a prompt as a short brief for a fast new teammate.' },
+              { timeSec: 75, label: '01:15', text: 'Include five simple parts: role, goal, context, rules, and the exact output format you want.' },
+              { timeSec: 150, label: '02:30', text: 'When answers feel generic, add one real example from your own past work.' },
+              { timeSec: 225, label: '03:45', text: 'Save your best prompts in one shared document so the whole team benefits.' },
             ],
             resources: [
               {
@@ -124,27 +124,28 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-1-3',
             title: 'Avoiding Over-Reliance & Hallucination Traps',
-            durationSec: 420,
-            durationLabel: '7:00',
-            type: 'exercise',
-            instructor: 'David Lindholm',
-            instructorRole: 'Principal AI Risk Advisor',
+            durationSec: 240,
+            durationLabel: '4:00',
+            type: 'video',
+            instructor: 'Elena Morales',
+            instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'Practical verification protocols for checking figures, citations, legal clauses, and strategic assumptions before anything reaches a client.',
+              'A fast two-minute check to verify numbers, names, and claims before sending any AI-assisted work to clients or managers.',
             keyTakeaways: [
-              'Separate creative synthesis from factual lookup tasks inside every workflow.',
-              'Ask models to cite exact quoted passages and flag uncertainty explicitly.',
-              'Assign a named human owner to every customer-facing output.',
+              'Confident writing does not guarantee accurate facts.',
+              'Double-check numbers, dates, and quotes against original sources.',
+              'Keep one human owner responsible for every final output.',
             ],
             exercisePrompt:
               'Draft a 3-point verification checklist your department can run in under two minutes before sending AI-assisted reports to stakeholders.',
             exerciseExample:
               '1. Cross-check every numeric KPI against source sheet. 2. Confirm named entities and dates. 3. Remove unverified external benchmark claims.',
             xp: 75,
+            isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'Fluent prose creates an illusion of certainty. Build verification into the workflow, not as an afterthought.' },
-              { timeSec: 140, label: '02:20', text: 'Whenever numbers or regulatory language appear, require grounded source excerpts.' },
-              { timeSec: 300, label: '05:00', text: 'Red-team your own draft by asking the model to identify unsupported assumptions.' },
+              { timeSec: 0, label: '00:00', text: 'AI writes smoothly even when it guesses, so always build a quick review step.' },
+              { timeSec: 85, label: '01:25', text: 'Check every number, date, and name against your real source document before sharing.' },
+              { timeSec: 170, label: '02:50', text: 'Ask the AI to list any weak assumptions, then have a human approve the final draft.' },
             ],
             resources: [
               {
@@ -160,32 +161,33 @@ export const PROGRAMS: Program[] = [
         id: 'm2',
         index: '02',
         title: 'Redesigning Business Workflows',
-        description: 'Map cross-functional processes across marketing, sales, HR, and finance.',
+        description: 'Quick guides to remove team handoff delays and stress-test decisions.',
         lessons: [
           {
             id: 'ai-2-1',
             title: 'From Individual Speed to Team Process Redesign',
-            durationSec: 600,
-            durationLabel: '10:00',
+            durationSec: 270,
+            durationLabel: '4:30',
             type: 'video',
-            instructor: 'Marc Serra',
-            instructorRole: 'Operations Transformation Lead',
+            instructor: 'Elena Morales',
+            instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'Why individual productivity hacks rarely move P&L metrics until teams remove handoff bottlenecks end to end.',
+              'Move past solo shortcuts by fixing slow handoffs between teams using one shared AI summary template.',
             keyTakeaways: [
-              'Map wait time between handoffs before automating execution steps.',
-              'Standardize input templates so downstream AI steps receive clean structured notes.',
-              'Measure cycle-time reduction and rework rate, not prompt counts.',
+              'Look for wait time between teams before automating single steps.',
+              'Use one simple summary format so every handoff stays clean.',
+              'Track hours saved and fewer revisions instead of prompt counts.',
             ],
             exercisePrompt:
               'Describe one handoff bottleneck between two teams (e.g., Sales to Delivery) and outline how a shared AI summary template eliminates back-and-forth.',
             exerciseExample:
               'Sales call transcript converts into standardized kickoff brief covering scope, stakeholders, risks, and SLA deadlines.',
             xp: 65,
+            isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'Saving ten minutes writing an email helps one person. Removing a two-day handoff delay transforms a quarter.' },
-              { timeSec: 210, label: '03:30', text: 'Standardize the data structure captured at the very first customer touchpoint.' },
-              { timeSec: 450, label: '07:30', text: 'Run a 14-day before-and-after cycle time audit with three team champions.' },
+              { timeSec: 0, label: '00:00', text: 'Saving ten minutes on one email is nice, but removing a two-day handoff delay changes a whole team.' },
+              { timeSec: 95, label: '01:35', text: 'Capture notes in one simple template so the next team gets everything they need right away.' },
+              { timeSec: 190, label: '03:10', text: 'Measure real time saved over two weeks with three teammates before rolling it out wider.' },
             ],
             resources: [
               {
@@ -198,26 +200,28 @@ export const PROGRAMS: Program[] = [
           {
             id: 'ai-2-2',
             title: 'Decision Intelligence & Scenario Modeling',
-            durationSec: 495,
-            durationLabel: '8:15',
+            durationSec: 255,
+            durationLabel: '4:15',
             type: 'video',
-            instructor: 'Marc Serra',
-            instructorRole: 'Operations Transformation Lead',
+            instructor: 'Elena Morales',
+            instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'Use structured sparring prompts to stress-test pricing updates, hiring plans, and market expansion hypotheses.',
+              'Use AI as a quick sparring partner to test pricing, hiring, or launch plans for blind spots before deciding.',
             keyTakeaways: [
-              'Assign adversarial reviewer personas to surface blind spots early.',
-              'Compare base, upside, and downside assumptions side by side.',
-              'Document the core decision trigger before running scenario debates.',
+              'Ask AI to argue against your plan to spot risks early.',
+              'Compare best-case, normal, and downside outcomes simply.',
+              'Write down your final decision criteria before debating options.',
             ],
             exercisePrompt:
               'Submit a real upcoming business decision and list three counter-arguments you want to test before finalizing.',
             exerciseExample:
               'Moving enterprise plans to annual billing: test churn spike risk, sales cycle elongation, and cash-flow sensitivity.',
             xp: 65,
+            isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'Great executives use AI not to agree with their thesis, but to break it before the market does.' },
-              { timeSec: 220, label: '03:40', text: 'Ask for the three strongest operational objections from a skeptical CFO, Head of Legal, and Customer.' },
+              { timeSec: 0, label: '00:00', text: 'Use AI to challenge your idea, not just agree with it.' },
+              { timeSec: 85, label: '01:25', text: 'Ask for the top three risks a skeptical customer, finance lead, or lawyer would raise.' },
+              { timeSec: 175, label: '02:55', text: 'Compare a simple best case, base case, and downside case before committing budget.' },
             ],
             resources: [
               {
@@ -233,31 +237,33 @@ export const PROGRAMS: Program[] = [
         id: 'm3',
         index: '03',
         title: '90-Day Roadmap & Capstone',
-        description: 'Translate pilots into measurable executive outcomes and earn your credential.',
+        description: 'Turn small pilots into a clear 90-day plan and complete your course.',
         lessons: [
           {
             id: 'ai-3-1',
             title: 'Building Your 90-Day AI Rollout Plan',
-            durationSec: 510,
-            durationLabel: '8:30',
-            type: 'reading',
+            durationSec: 270,
+            durationLabel: '4:30',
+            type: 'video',
             instructor: 'Elena Morales',
             instructorRole: 'Co-Founder & AI Strategy Director',
             summary:
-              'A concise blueprint organizing Days 1–30 (Pilots & Literacy), Days 31–60 (Playbooks & QA), and Days 61–90 (Workflow Integration & Governance).',
+              'A straightforward 3-step roadmap: test two small pilots (Days 1–30), document templates (Days 31–60), and roll out with simple checks (Days 61–90).',
             keyTakeaways: [
-              'Pair one technical builder with one domain owner on every pilot.',
-              'Run 30-minute peer show-and-tell sessions every second Thursday.',
-              'Report hours saved and quality consistency to leadership monthly.',
+              'Days 1–30: Test two simple low-risk workflows with a small group.',
+              'Days 31–60: Save the best prompts and a two-minute check list.',
+              'Days 61–90: Train the rest of the team and track monthly hours saved.',
             ],
             exercisePrompt:
               'Outline your Day 30, Day 60, and Day 90 milestone in one sentence each to complete your AI & Innovation Capstone.',
             exerciseExample:
               'Day 30: Launch 2 pilot workflows with 6 managers. Day 60: Publish shared prompt kit & QA gate. Day 90: Roll out to 40 staff with monthly ROI tracking.',
             xp: 120,
+            isAiTrainerLesson: true,
             transcript: [
-              { timeSec: 0, label: '00:00', text: 'Momentum comes from visible wins shared by peers, not top-down slide decks.' },
-              { timeSec: 240, label: '04:00', text: 'Protect two hours every week for team champions to refine prompts and remove friction.' },
+              { timeSec: 0, label: '00:00', text: 'Real adoption grows from small wins shared by teammates, not big slide decks.' },
+              { timeSec: 95, label: '01:35', text: 'In your first thirty days, run two simple pilots and collect honest feedback.' },
+              { timeSec: 190, label: '03:10', text: 'By day sixty share your templates, and by day ninety track hours saved every month.' },
             ],
             resources: [
               {

@@ -28,7 +28,7 @@ import {
   signInWithGoogle,
   signOutUser,
   signUpWithEmail,
-  testConnection,
+  updateAuthDisplayName,
 } from '../firebase';
 import {
   BookmarkRecord,
@@ -57,6 +57,10 @@ interface GuestState {
   quizAttempts: Record<string, QuizAttemptRecord>;
   likedPosts: Record<string, boolean>;
   theme: 'dark' | 'light';
+  displayName?: string;
+  roleTitle?: string;
+  track?: TrackName;
+  weeklyGoalMinutes?: number;
 }
 
 const DEFAULT_GUEST: GuestState = {
@@ -68,6 +72,10 @@ const DEFAULT_GUEST: GuestState = {
   quizAttempts: {},
   likedPosts: {},
   theme: 'dark',
+  displayName: 'Campus Learner',
+  roleTitle: 'AI Business Track',
+  track: 'AI Strategy',
+  weeklyGoalMinutes: 120,
 };
 
 function readGuestState(): GuestState {
@@ -143,7 +151,6 @@ export function useCampusData() {
   }, [toast]);
 
   useEffect(() => {
-    testConnection();
     const unsub = onAuthStateChanged(auth, (u) => {
       setUser(u);
       setAuthReady(true);
@@ -206,8 +213,8 @@ export function useCampusData() {
             theme: d.theme === 'light' ? 'light' : 'dark',
           });
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+      } catch {
+        // Gracefully ignore transient offline or sign-out races on profile bootstrap
       }
     })();
 
@@ -249,7 +256,7 @@ export function useCampusData() {
         });
         setCloudProgress(next);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, progressPath)
+      () => {}
     );
 
     const notesPath = `users/${uid}/notes`;
@@ -271,7 +278,7 @@ export function useCampusData() {
         items.sort((a, b) => b.createdAtMs - a.createdAtMs);
         setCloudNotes(items);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, notesPath)
+      () => {}
     );
 
     const bookmarksPath = `users/${uid}/bookmarks`;
@@ -290,7 +297,7 @@ export function useCampusData() {
         });
         setCloudBookmarks(next);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, bookmarksPath)
+      () => {}
     );
 
     const rsvpsPath = `users/${uid}/rsvps`;
@@ -303,7 +310,7 @@ export function useCampusData() {
         });
         setCloudRsvps(next);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, rsvpsPath)
+      () => {}
     );
 
     const certsPath = `users/${uid}/certificates`;
@@ -335,7 +342,7 @@ export function useCampusData() {
         next.sort((a, b) => b.issuedAtMs - a.issuedAtMs);
         setCloudCertificates(next);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, certsPath)
+      () => {}
     );
 
     const quizPath = `users/${uid}/quizAttempts`;
@@ -356,7 +363,7 @@ export function useCampusData() {
         });
         setCloudQuizAttempts(next);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, quizPath)
+      () => {}
     );
 
     return () => {
@@ -402,9 +409,7 @@ export function useCampusData() {
         list.sort((a, b) => b.createdAtMs - a.createdAtMs);
         setCloudPosts(list);
       },
-      (error) => {
-        console.warn('Community feed listener notice:', error.message);
-      }
+      () => {}
     );
     return unsub;
   }, [authReady]);
@@ -629,9 +634,13 @@ export function useCampusData() {
 
   const handleSignOut = useCallback(async () => {
     setAuthError(null);
-    await signOutUser();
-    setEmailVerificationTick((n) => n + 1);
-    showToast('Signed out');
+    try {
+      await signOutUser();
+      setEmailVerificationTick((n) => n + 1);
+      showToast('Signed out');
+    } catch {
+      showToast('Unable to sign out right now');
+    }
   }, [showToast]);
 
   const toggleTheme = useCallback(async () => {
@@ -645,11 +654,102 @@ export function useCampusData() {
       try {
         await updateDoc(ref, { theme: nextTheme, updatedAt: serverTimestamp() });
         setCloudProfile((prev) => (prev ? { ...prev, theme: nextTheme } : prev));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+      } catch {
+        // Local theme already applied; ignore transient network error
       }
     }
   }, [theme, guestState, isCloudActive, user, cloudProfile]);
+
+  const updateUserProfile = useCallback(
+    async (input: {
+      displayName: string;
+      roleTitle: string;
+      track: TrackName;
+      weeklyGoalMinutes: number;
+      theme: 'dark' | 'light';
+    }): Promise<boolean> => {
+      const cleanName = input.displayName.trim().slice(0, 100);
+      const cleanRole = input.roleTitle.trim().slice(0, 80);
+      const cleanTrack = input.track.trim().slice(0, 60) || 'AI Strategy';
+      const goalNum = Math.min(1200, Math.max(15, Math.round(Number(input.weeklyGoalMinutes) || 120)));
+      const nextTheme: 'dark' | 'light' = input.theme === 'light' ? 'light' : 'dark';
+
+      if (cleanName.length < 1 || cleanTrack.length < 2) {
+        return false;
+      }
+
+      const nextGuest: GuestState = {
+        ...guestState,
+        displayName: cleanName,
+        roleTitle: cleanRole,
+        track: cleanTrack,
+        weeklyGoalMinutes: goalNum,
+        theme: nextTheme,
+      };
+      setGuestState(nextGuest);
+      writeGuestState(nextGuest);
+
+      if (!isCloudActive || !user || !user.email) {
+        showToast('Profile saved locally');
+        return true;
+      }
+
+      const ref = doc(db, 'users', user.uid);
+      try {
+        if (cloudProfile) {
+          await updateDoc(ref, {
+            displayName: cleanName,
+            roleTitle: cleanRole,
+            track: cleanTrack,
+            weeklyGoalMinutes: goalNum,
+            theme: nextTheme,
+            updatedAt: serverTimestamp(),
+          });
+          setCloudProfile({
+            ...cloudProfile,
+            displayName: cleanName,
+            roleTitle: cleanRole,
+            track: cleanTrack,
+            weeklyGoalMinutes: goalNum,
+            theme: nextTheme,
+          });
+        } else {
+          const freshProfile = {
+            uid: user.uid,
+            displayName: cleanName,
+            email: user.email.slice(0, 200),
+            roleTitle: cleanRole,
+            track: cleanTrack,
+            weeklyGoalMinutes: goalNum,
+            streakDays: 0,
+            totalXp: 60,
+            theme: nextTheme,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(ref, freshProfile);
+          setCloudProfile({
+            uid: user.uid,
+            displayName: cleanName,
+            email: user.email.slice(0, 200),
+            roleTitle: cleanRole,
+            track: cleanTrack,
+            weeklyGoalMinutes: goalNum,
+            streakDays: 0,
+            totalXp: 60,
+            theme: nextTheme,
+          });
+        }
+        await updateAuthDisplayName(cleanName);
+        showToast('Profile updated');
+        return true;
+      } catch {
+        showToast('Could not sync profile right now');
+        return false;
+      }
+    },
+    [guestState, isCloudActive, user, cloudProfile, showToast]
+  );
 
   const issueVerifiedCertificate = useCallback(
     async (opts: {
@@ -1310,11 +1410,11 @@ export function useCampusData() {
 
   const profile: UserProfile = cloudProfile || {
     uid: 'guest',
-    displayName: 'Campus Learner',
+    displayName: guestState.displayName || 'Campus Learner',
     email: 'Guest preview mode',
-    roleTitle: 'AI Business Track',
-    track: 'AI Strategy',
-    weeklyGoalMinutes: 120,
+    roleTitle: guestState.roleTitle ?? 'AI Business Track',
+    track: guestState.track || 'AI Strategy',
+    weeklyGoalMinutes: guestState.weeklyGoalMinutes || 120,
     streakDays: 0,
     totalXp,
     theme,
@@ -1352,6 +1452,7 @@ export function useCampusData() {
     handleResetPassword,
     handleSignOut,
     toggleTheme,
+    updateUserProfile,
     toggleLessonComplete,
     saveExerciseResponse,
     submitQuizAttempt,

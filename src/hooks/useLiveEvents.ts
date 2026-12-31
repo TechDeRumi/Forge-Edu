@@ -156,8 +156,7 @@ export function useLiveEvents(
         setLiveEvents(list);
         setEventsLoaded(true);
       },
-      (err) => {
-        console.warn('Live events listener notice:', err.message);
+      () => {
         setEventsLoaded(true);
       }
     );
@@ -190,8 +189,7 @@ export function useLiveEvents(
         setToolkitItems(list);
         setToolkitLoaded(true);
       },
-      (err) => {
-        console.warn('Toolkit listener notice:', err.message);
+      () => {
         setToolkitLoaded(true);
       }
     );
@@ -500,7 +498,7 @@ export function useLiveEvents(
           });
           onMessages(msgs);
         },
-        (err) => console.warn('Live chat listener notice:', err.message)
+        () => {}
       );
     },
     []

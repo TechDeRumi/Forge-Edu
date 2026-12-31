@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Pencil,
   Plus,
   Radio,
   Settings,
@@ -134,6 +135,9 @@ interface OrgPortalViewProps {
   ) => Promise<boolean | void>;
   onSignOut: () => void;
   onSwitchToCampus: () => void;
+  profileDisplayName?: string;
+  profileEmail?: string;
+  onEditProfile?: () => void;
   liveEventsProps?: {
     events: LiveEvent[];
     streamConfig: StreamServerConfig;
@@ -202,6 +206,9 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
   onSaveCertTemplate,
   onSignOut,
   onSwitchToCampus,
+  profileDisplayName,
+  profileEmail,
+  onEditProfile,
   liveEventsProps,
 }) => {
   const [nav, setNav] = useState<OrgNav>('overview');
@@ -568,6 +575,36 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
 
       {/* Footer Actions */}
       <div className="p-4 border-t border-slate-200 dark:border-[#222536] space-y-2.5">
+        {onEditProfile && (
+          <button
+            type="button"
+            onClick={() => {
+              onEditProfile();
+              setMobileMenuOpen(false);
+            }}
+            aria-label="Edit profile"
+            className="group w-full flex items-center gap-2.5 p-2 -mx-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#191C2B] transition-colors text-left"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#5045C8] text-white flex items-center justify-center text-xs font-semibold shrink-0">
+              {(profileDisplayName || organization.name)
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0] || '')
+                .join('')
+                .toUpperCase() || 'FR'}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-[#0F111A] dark:text-white truncate">
+                {profileDisplayName || organization.name}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {profileEmail || organization.contactEmail}
+              </p>
+            </div>
+            <Pencil className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#5045C8] dark:group-hover:text-[#BDC845] shrink-0" />
+          </button>
+        )}
         <button
           onClick={onSwitchToCampus}
           className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#2A2E42] hover:bg-slate-100 dark:hover:bg-[#191C2B]"

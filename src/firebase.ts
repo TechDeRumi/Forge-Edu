@@ -12,11 +12,7 @@ import {
   signOut as firebaseSignOut,
   updateProfile,
 } from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDocFromServer,
-} from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -69,22 +65,23 @@ export async function reloadAuthUser() {
   return auth.currentUser;
 }
 
+export async function updateAuthDisplayName(displayName: string) {
+  if (!auth.currentUser) return;
+  try {
+    await updateProfile(auth.currentUser, { displayName: displayName.trim().slice(0, 100) });
+  } catch {
+    // Non-fatal auth displayName sync
+  }
+}
+
 export async function signOutUser() {
   return firebaseSignOut(auth);
 }
 
 export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
-    }
-    // Permission denied simply confirms the server responded over the network.
-    return true;
-  }
+  // No-op: avoid firing an unconditional permission-denied probe against /test/connection
+  // under default-deny Firestore rules on every page load.
+  return typeof navigator === 'undefined' ? true : navigator.onLine;
 }
 
 export enum OperationType {
@@ -135,6 +132,5 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }

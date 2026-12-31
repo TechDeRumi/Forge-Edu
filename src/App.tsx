@@ -34,6 +34,7 @@ import { OrgPortalView } from './components/OrgPortalView';
 import { OrgPendingView } from './components/OrgPendingView';
 import { LiveStageModal } from './components/LiveStageModal';
 import { LandingView } from './components/LandingView';
+import { ProfileEditModal } from './components/ProfileEditModal';
 
 const SECTION_TITLES: Record<NavSection, string> = {
   home: 'Virtual Campus',
@@ -72,6 +73,7 @@ function CampusShell() {
   const [showLanding, setShowLanding] = useState<boolean>(true);
   const [portalPreviewCampus, setPortalPreviewCampus] = useState(false);
   const [activeStageEventId, setActiveStageEventId] = useState<string | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const activeStageEvent = useMemo(
     () => (activeStageEventId ? live.liveEvents.find((e) => e.id === activeStageEventId) || null : null),
@@ -499,6 +501,9 @@ function CampusShell() {
               window.history.pushState(null, '', '/');
             }
           }}
+          profileDisplayName={campus.profile.displayName}
+          profileEmail={campus.profile.email}
+          onEditProfile={() => setProfileModalOpen(true)}
           liveEventsProps={buildLiveEventsProps(live.myHostedEvents)}
         />
         {activeStageEvent && (
@@ -513,6 +518,16 @@ function CampusShell() {
             onSendChatMessage={live.sendLiveChatMessage}
           />
         )}
+        <ProfileEditModal
+          open={profileModalOpen}
+          profile={campus.profile}
+          isCloudActive={campus.isCloudActive}
+          accountRoleLabel={
+            rbac.organization.orgType === 'school' ? 'Partner School' : 'Partner Company'
+          }
+          onClose={() => setProfileModalOpen(false)}
+          onSave={campus.updateUserProfile}
+        />
         {campus.toast && (
           <div
             role="status"
@@ -619,6 +634,7 @@ function CampusShell() {
             openOrgLoginPage();
           }
         }}
+        onEditProfile={() => setProfileModalOpen(true)}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -845,6 +861,26 @@ function CampusShell() {
           onSendChatMessage={live.sendLiveChatMessage}
         />
       )}
+
+      {/* Edit Profile Modal */}
+      <ProfileEditModal
+        open={profileModalOpen}
+        profile={campus.profile}
+        isCloudActive={campus.isCloudActive}
+        accountRoleLabel={
+          rbac.isAdmin
+            ? 'Admin'
+            : rbac.isOrgOwner
+            ? 'Partner Organization'
+            : rbac.trainerStatus === 'approved'
+            ? 'Verified Trainer'
+            : campus.isCloudActive
+            ? 'Learner'
+            : 'Guest Preview'
+        }
+        onClose={() => setProfileModalOpen(false)}
+        onSave={campus.updateUserProfile}
+      />
 
       {/* Transient Feedback Toast */}
       {campus.toast && (

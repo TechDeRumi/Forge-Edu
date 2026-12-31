@@ -166,9 +166,7 @@ export function useTrainerAdmin(
         if (!snap.exists()) setMyApplication(null);
         else setMyApplication(mapApplication(snap.data(), snap.id));
       },
-      (error) => {
-        handleFirestoreError(error, OperationType.GET, `trainerApplications/${uid}`);
-      }
+      () => {}
     );
     return unsub;
   }, [authReady, user?.uid, isVerified]);
@@ -191,9 +189,8 @@ export function useTrainerAdmin(
         else setOrganization(mapOrganization(snap.data(), snap.id));
         setOrgLoaded(true);
       },
-      (error) => {
+      () => {
         setOrgLoaded(true);
-        console.warn('Organization listener notice:', error.message);
       }
     );
     return unsub;
@@ -232,9 +229,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.createdAtMs - a.createdAtMs);
         setOrgTrainers(list);
       },
-      (error) => {
-        console.warn('Org trainers listener notice:', error.message);
-      }
+      () => {}
     );
     return unsub;
   }, [authReady, user?.uid, isVerified, isOrgApprovedForRead]);
@@ -274,11 +269,8 @@ export function useTrainerAdmin(
           });
         });
         await batch.commit();
-      } catch (error) {
-        console.warn(
-          'orgTrainerLinks backfill notice:',
-          error instanceof Error ? error.message : 'sync skipped'
-        );
+      } catch {
+        // Backfill skipped silently if offline or unauthorized
       }
     })();
     return () => {
@@ -317,9 +309,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         setAssignedOrgs(list);
       },
-      (error) => {
-        console.warn('Assigned orgs listener notice:', error.message);
-      }
+      () => {}
     );
     return unsub;
   }, [authReady, user?.uid, user?.email, isVerified]);
@@ -342,7 +332,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         setAllApplications(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, appsPath)
+      () => {}
     );
 
     const orgsPath = 'organizations';
@@ -354,7 +344,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         setAllOrganizations(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, orgsPath)
+      () => {}
     );
 
     const coursesPath = 'trainerCourses';
@@ -366,7 +356,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         setAdminAllCourses(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, coursesPath)
+      () => {}
     );
 
     return () => {
@@ -388,9 +378,7 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.createdAtMs - a.createdAtMs);
         setPublicCourses(list);
       },
-      (error) => {
-        console.warn('Active trainer courses notice:', error.message);
-      }
+      () => {}
     );
     return unsub;
   }, [authReady]);
@@ -436,7 +424,7 @@ export function useTrainerAdmin(
         ownMap = next;
         emitMerged();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, path)
+      () => {}
     );
 
     const unsubOrg = isOrgOwner
@@ -448,9 +436,7 @@ export function useTrainerAdmin(
             orgMap = next;
             emitMerged();
           },
-          (error) => {
-            console.warn('Org linked courses listener notice:', error.message);
-          }
+          () => {}
         )
       : () => {};
 
@@ -1445,8 +1431,7 @@ export function useTrainerAdmin(
         questions,
         updatedAtMs: toMs(d.updatedAt),
       };
-    } catch (error) {
-      console.warn('Quiz load notice:', error instanceof Error ? error.message : path);
+    } catch {
       return null;
     }
   }, []);
