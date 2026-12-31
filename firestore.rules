@@ -374,13 +374,13 @@ service cloud.firestore {
                 'textContent' in data
                 && data.textContent is string
                 && data.textContent.size() >= 5
-                && data.textContent.size() <= 60000
+                && data.textContent.size() <= 120000
                 && (!('videoUrl' in data) || data.videoUrl == '' || isValidHttpsUrl(data.videoUrl))
               )
             : (
                 'videoUrl' in data
                 && isValidHttpsUrl(data.videoUrl)
-                && (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 60000))
+                && (!('textContent' in data) || (data.textContent is string && data.textContent.size() <= 120000))
               )
         )
         && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))

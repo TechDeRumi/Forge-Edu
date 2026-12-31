@@ -1190,17 +1190,17 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                                   const words = vidText.trim()
                                     ? vidText.trim().split(/\s+/).filter(Boolean).length
                                     : 0;
-                                  const overLimit = words > 5000;
+                                  const overLimit = words > 10000;
                                   return (
                                     <div className="space-y-1.5">
                                       <textarea
                                         rows={9}
                                         required
                                         minLength={5}
-                                        maxLength={60000}
+                                        maxLength={120000}
                                         value={vidText}
                                         onChange={(e) => setVidText(e.target.value)}
-                                        placeholder="Write or paste up to 5,000 words of reading lesson, instructions, notes, or study material here. Learners can read it in the player, copy it, translate it into English, Urdu, Turkish, Pashto, or Arabic, or switch to the AI Trainer..."
+                                        placeholder="Write or paste up to 10,000 words of reading lesson, instructions, notes, or study material here. Learners can read it in the player, copy it, translate it into English, Urdu, Turkish, Pashto, or Arabic, or switch to the AI Trainer..."
                                         className="w-full px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm leading-relaxed"
                                       />
                                       <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
@@ -1208,16 +1208,16 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                                           className={
                                             overLimit
                                               ? 'text-rose-500 font-semibold'
-                                              : words >= 4500
+                                              : words >= 9000
                                               ? 'text-amber-600 dark:text-amber-400'
                                               : 'text-slate-500 dark:text-slate-400'
                                           }
                                         >
-                                          {words.toLocaleString()} / 5,000 words
+                                          {words.toLocaleString()} / 10,000 words
                                         </span>
                                         {overLimit && (
                                           <span className="text-rose-500 font-sans font-medium">
-                                            Trim to 5,000 words or fewer to publish
+                                            Trim to 10,000 words or fewer to publish
                                           </span>
                                         )}
                                       </div>
@@ -1238,7 +1238,7 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                               type="submit"
                               disabled={
                                 vidType === 'text' &&
-                                vidText.trim().split(/\s+/).filter(Boolean).length > 5000
+                                vidText.trim().split(/\s+/).filter(Boolean).length > 10000
                               }
                               className="px-4 py-2 rounded-lg bg-[#5045C8] hover:bg-[#4338B8] disabled:opacity-50 text-white text-xs font-semibold"
                             >

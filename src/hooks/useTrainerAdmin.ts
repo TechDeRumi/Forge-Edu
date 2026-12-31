@@ -811,7 +811,7 @@ export function useTrainerAdmin(
       }
 
       const cleanUrl = (input.videoUrl || '').trim().slice(0, 500);
-      const cleanText = (input.textContent || '').trim().slice(0, 60000);
+      const cleanText = (input.textContent || '').trim().slice(0, 120000);
       const wordCount = cleanText ? cleanText.split(/\s+/).filter(Boolean).length : 0;
 
       if (contentType === 'video') {
@@ -824,8 +824,8 @@ export function useTrainerAdmin(
           showToast('Enter at least 5 characters of lesson text');
           return false;
         }
-        if (wordCount > 5000) {
-          showToast(`Text lesson exceeds 5,000 words (${wordCount.toLocaleString()} words)`);
+        if (wordCount > 10000) {
+          showToast(`Text lesson exceeds 10,000 words (${wordCount.toLocaleString()} words)`);
           return false;
         }
       }
