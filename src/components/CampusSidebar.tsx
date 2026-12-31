@@ -169,7 +169,7 @@ export const CampusSidebar: React.FC<CampusSidebarProps> = ({
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#4338CA] dark:text-[#BDC845] hover:bg-[#5045C8]/10 transition-colors whitespace-nowrap"
           >
             <Building2 className="w-4 h-4 shrink-0" />
-            <span>School / Company Portal</span>
+            <span>Company / Educational Institute</span>
           </button>
         )}
 

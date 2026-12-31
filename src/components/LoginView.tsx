@@ -332,7 +332,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onClick={onOpenOrgPortal}
                 className="w-full py-2 text-xs font-semibold text-[#4338CA] dark:text-[#BDC845] hover:underline transition-colors"
               >
-                School or Company Portal →
+                Company / Educational Institute →
               </button>
             )}
 

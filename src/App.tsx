@@ -31,6 +31,7 @@ import { TrainerStudioView } from './components/TrainerStudioView';
 import { LoginView } from './components/LoginView';
 import { OrgLoginView } from './components/OrgLoginView';
 import { OrgPortalView } from './components/OrgPortalView';
+import { OrgPendingView } from './components/OrgPendingView';
 import { LiveStageModal } from './components/LiveStageModal';
 
 const SECTION_TITLES: Record<NavSection, string> = {
@@ -366,7 +367,26 @@ function CampusShell() {
     getUnifiedProgramProgress,
   ]);
 
-  // 1. Dedicated School / Company Registration & Login Page
+  // 0. Wait cleanly while an authenticated user's Company / Educational Institute profile loads
+  // (prevents flashing the blank registration form before showing their saved request or portal)
+  if (
+    campus.isCloudActive &&
+    !rbac.orgLoaded &&
+    (showOrgLogin || isOrgLoginRoute())
+  ) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F6F7FB] dark:bg-[#0D0E14] p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-8 h-8 rounded-full border-2 border-[#5045C8] border-t-transparent animate-spin" />
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            Loading your Company / Educational Institute status...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // 1. Dedicated Company / Educational Institute Registration & Login Page
   if (showOrgLogin && !(campus.isCloudActive && rbac.hasOrgProfile)) {
     return (
       <OrgLoginView
@@ -401,7 +421,7 @@ function CampusShell() {
     );
   }
 
-  // 2a. Pending / Rejected / Suspended School or Company Status Screen (NO learner dashboard!)
+  // 2a. Pending / Rejected / Suspended Company or Educational Institute Status & Edit View (NO portal or learner dashboard!)
   if (
     campus.isCloudActive &&
     rbac.hasOrgProfile &&
@@ -409,57 +429,32 @@ function CampusShell() {
     !rbac.isOrgOwner &&
     !portalPreviewCampus
   ) {
-    const org = rbac.organization;
-    const isRejected = org.status === 'rejected';
-    const isSuspended = org.status === 'suspended';
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F7FB] dark:bg-[#0D0E14] p-6">
-        <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-8 sm:p-10 text-center space-y-5">
-          <div className="w-12 h-12 rounded-xl bg-[#5045C8]/12 dark:bg-[#5045C8]/20 text-[#5045C8] dark:text-[#BDC845] flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-6 h-6" />
+      <>
+        <OrgPendingView
+          organization={rbac.organization}
+          onUpdateOrganization={rbac.updateOrganization}
+          onBrowseCampus={() => {
+            setPortalPreviewCampus(true);
+            if (typeof window !== 'undefined') {
+              window.history.pushState(null, '', '/');
+            }
+          }}
+          onSignOut={() => {
+            setPortalPreviewCampus(false);
+            void campus.handleSignOut();
+          }}
+        />
+        {campus.toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-lg bg-[#0F111A] dark:bg-white text-white dark:text-[#0F111A] text-xs font-medium shadow-xl border border-white/10 dark:border-black/10"
+          >
+            {campus.toast}
           </div>
-          <div className="space-y-2">
-            <p className="text-xs font-medium capitalize text-[#4338CA] dark:text-[#BDC845]">
-              {org.orgType} Portal · {isRejected ? 'Not Approved' : isSuspended ? 'Suspended' : 'Pending Review'}
-            </p>
-            <h1 className="font-display text-2xl font-bold text-[#0F111A] dark:text-white">
-              {org.name}
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
-              {isRejected
-                ? 'Your organization registration was not approved by the Forge administrator. Reach out to safimughal08@gmail.com if you believe this is a mistake.'
-                : isSuspended
-                ? 'Your organization portal is currently suspended. Contact safimughal08@gmail.com for assistance.'
-                : 'Thanks for registering! Your account is awaiting administrator approval from safimughal08@gmail.com. Once approved, your full trainer team, course builder, and live streaming portal will unlock automatically.'}
-            </p>
-          </div>
-          <div className="text-xs font-mono text-slate-400 bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#222536] rounded-lg px-3 py-2">
-            {org.contactEmail}
-          </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-            <button
-              onClick={() => {
-                setPortalPreviewCampus(true);
-                if (typeof window !== 'undefined') {
-                  window.history.pushState(null, '', '/');
-                }
-              }}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#191C2B]"
-            >
-              Browse public campus
-            </button>
-            <button
-              onClick={() => {
-                setPortalPreviewCampus(false);
-                void campus.handleSignOut();
-              }}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#0F111A] dark:bg-white text-white dark:text-[#0F111A] text-xs font-semibold"
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
-      </div>
+        )}
+      </>
     );
   }
 

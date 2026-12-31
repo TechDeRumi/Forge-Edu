@@ -187,9 +187,12 @@ export function useTrainerAdmin(
     return unsub;
   }, [authReady, user?.uid, isVerified]);
 
-  // Subscribe to org's multiple trainers list
+  // Subscribe to org's multiple trainers list (ONLY after admin approves the organization)
+  const isOrgApprovedForRead = Boolean(
+    organization && (organization.status === 'active' || organization.status === 'verified')
+  );
   useEffect(() => {
-    if (!authReady || !user || !isVerified || !organization) {
+    if (!authReady || !user || !isVerified || !isOrgApprovedForRead) {
       setOrgTrainers([]);
       return;
     }
@@ -217,10 +220,12 @@ export function useTrainerAdmin(
         list.sort((a, b) => b.createdAtMs - a.createdAtMs);
         setOrgTrainers(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, path)
+      (error) => {
+        console.warn('Org trainers listener notice:', error.message);
+      }
     );
     return unsub;
-  }, [authReady, user?.uid, isVerified, organization?.ownerUid]);
+  }, [authReady, user?.uid, isVerified, isOrgApprovedForRead]);
 
   // Admin ONLY: live list of all trainer applications, organizations, and courses
   useEffect(() => {
@@ -417,6 +422,26 @@ export function useTrainerAdmin(
       }
       const ref = doc(db, 'organizations', user.uid);
       try {
+        // If this account already submitted an organization request, update it instead of recreating
+        if (organization) {
+          const updates: Record<string, unknown> = {
+            name,
+            orgType: input.orgType,
+            tagline: input.tagline.trim().slice(0, 240),
+            websiteUrl,
+            updatedAt: serverTimestamp(),
+          };
+          if (organization.status === 'rejected') {
+            updates.status = 'pending';
+          }
+          await updateDoc(ref, updates);
+          showToast(
+            organization.status === 'rejected'
+              ? `${name} updated and resubmitted for admin approval`
+              : `${name} details updated`
+          );
+          return true;
+        }
         const payload: Record<string, unknown> = {
           ownerUid: user.uid,
           name,
@@ -442,10 +467,10 @@ export function useTrainerAdmin(
         showToast(`${name} submitted for admin approval`);
         return true;
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, `organizations/${user.uid}`);
+        handleFirestoreError(error, OperationType.WRITE, `organizations/${user.uid}`);
       }
     },
-    [user, showToast]
+    [user, organization, showToast]
   );
 
   const updateOrganization = useCallback(
@@ -461,12 +486,20 @@ export function useTrainerAdmin(
       signerName: string;
       signerTitle: string;
       passingScore: number;
+      resubmitForApproval?: boolean;
     }>) => {
       if (!user || !organization) return false;
       const ref = doc(db, 'organizations', user.uid);
       try {
         const updates: Record<string, unknown> = { updatedAt: serverTimestamp() };
-        if (patch.name !== undefined) updates.name = patch.name.trim().slice(0, 120);
+        if (patch.name !== undefined) {
+          const cleanName = patch.name.trim().slice(0, 120);
+          if (cleanName.length < 2) {
+            showToast('Enter your company or educational institute name');
+            return false;
+          }
+          updates.name = cleanName;
+        }
         if (patch.orgType !== undefined) updates.orgType = patch.orgType;
         if (patch.tagline !== undefined) updates.tagline = patch.tagline.trim().slice(0, 240);
         if (patch.websiteUrl !== undefined) {
@@ -498,8 +531,15 @@ export function useTrainerAdmin(
         if (patch.passingScore !== undefined) {
           updates.passingScore = Math.max(1, Math.min(100, Math.round(patch.passingScore)));
         }
+        if (patch.resubmitForApproval && organization.status === 'rejected') {
+          updates.status = 'pending';
+        }
         await updateDoc(ref, updates);
-        showToast('Organization settings saved');
+        showToast(
+          patch.resubmitForApproval && organization.status === 'rejected'
+            ? 'Registration details updated and resubmitted for approval'
+            : 'Registration details saved'
+        );
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `organizations/${user.uid}`);

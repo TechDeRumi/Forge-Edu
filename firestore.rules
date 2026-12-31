@@ -743,8 +743,11 @@ service cloud.firestore {
         && (
           (
             isOwner(orgId)
-            && incoming().status == existing().status
-            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'orgType', 'tagline', 'websiteUrl', 'accentColor', 'certificateTitle', 'badgeLabel', 'sealText', 'signerName', 'signerTitle', 'passingScore', 'updatedAt'])
+            && (
+              incoming().status == existing().status
+              || (existing().status == 'rejected' && incoming().status == 'pending')
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'orgType', 'tagline', 'websiteUrl', 'accentColor', 'certificateTitle', 'badgeLabel', 'sealText', 'signerName', 'signerTitle', 'passingScore', 'status', 'updatedAt'])
           )
           || (
             isAdmin()
@@ -756,11 +759,12 @@ service cloud.firestore {
 
       match /trainers/{trainerId} {
         allow get: if isValidId(orgId) && isValidId(trainerId) && (isOwner(orgId) || isAdmin());
-        allow list: if (isVerified() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+        allow list: if (isVerified() && resource.data.ownerUid == request.auth.uid && isRegisteredOrg()) || isAdmin();
 
         allow create: if isValidId(orgId)
           && isValidId(trainerId)
           && isOwner(orgId)
+          && isRegisteredOrg()
           && isValidOrgTrainer(incoming(), orgId)
           && incoming().keys().hasAll(['orgId', 'ownerUid', 'name', 'email', 'specialtyTrack', 'status', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly(['orgId', 'ownerUid', 'name', 'email', 'title', 'specialtyTrack', 'status', 'createdAt', 'updatedAt'])
@@ -770,6 +774,7 @@ service cloud.firestore {
         allow update: if isValidId(orgId)
           && isValidId(trainerId)
           && isOwner(orgId)
+          && isRegisteredOrg()
           && isValidOrgTrainer(incoming(), orgId)
           && incoming().orgId == existing().orgId
           && incoming().ownerUid == existing().ownerUid
@@ -777,7 +782,7 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'title', 'specialtyTrack', 'status', 'updatedAt']);
 
-        allow delete: if isValidId(orgId) && isValidId(trainerId) && (isOwner(orgId) || isAdmin());
+        allow delete: if isValidId(orgId) && isValidId(trainerId) && ((isOwner(orgId) && isRegisteredOrg()) || isAdmin());
       }
     }
 

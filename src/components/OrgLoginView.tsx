@@ -191,11 +191,11 @@ export const OrgLoginView: React.FC<OrgLoginViewProps> = ({
         <div className="w-full max-w-[440px] mx-auto my-8 space-y-6">
           <div>
             <p className="text-xs font-medium text-[#5045C8] dark:text-[#BDC845] mb-2">
-              School & Company Portal
+              Company / Educational Institute
             </p>
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#0F111A] dark:text-white">
               {isSignedIn
-                ? 'Register your organization'
+                ? 'Submit registration request'
                 : isEmailUnverified
                 ? 'Verify your email'
                 : authMode === 'signup'
@@ -204,9 +204,9 @@ export const OrgLoginView: React.FC<OrgLoginViewProps> = ({
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">
               {isSignedIn
-                ? `Signed in as ${userEmail}. Complete your school or company profile to open your dedicated management console.`
+                ? `Signed in as ${userEmail}. Enter your company or educational institute details below. Your portal unlocks once the Forge admin approves your request.`
                 : isEmailUnverified
-                ? `We sent a verification link to ${userEmail || 'your inbox'}. Open it, then click the button below to launch your portal.`
+                ? `We sent a verification link to ${userEmail || 'your inbox'}. Open it, then click the button below to continue your registration.`
                 : 'Use any valid email—company mail, .edu school mail, or @gmail.com—or continue with Google.'}
             </p>
           </div>
@@ -424,8 +424,8 @@ export const OrgLoginView: React.FC<OrgLoginViewProps> = ({
                       : 'border-slate-200 dark:border-[#2A2E42] text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <GraduationCap className="w-4 h-4" />
-                  <span>School</span>
+                  <GraduationCap className="w-4 h-4 shrink-0" />
+                  <span>Educational Institute</span>
                 </button>
                 <button
                   type="button"
@@ -436,14 +436,14 @@ export const OrgLoginView: React.FC<OrgLoginViewProps> = ({
                       : 'border-slate-200 dark:border-[#2A2E42] text-slate-500 dark:text-slate-400'
                   }`}
                 >
-                  <Building2 className="w-4 h-4" />
+                  <Building2 className="w-4 h-4 shrink-0" />
                   <span>Company</span>
                 </button>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                  {orgType === 'school' ? 'School / University name' : 'Company name'}
+                  {orgType === 'school' ? 'Educational institute name' : 'Company name'}
                 </label>
                 <input
                   type="text"
@@ -490,8 +490,11 @@ export const OrgLoginView: React.FC<OrgLoginViewProps> = ({
                 disabled={submitting}
                 className="w-full py-3 rounded-xl bg-[#5045C8] hover:bg-[#4338B8] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
               >
-                {submitting ? 'Creating portal...' : `Launch ${orgType} portal`}
+                {submitting ? 'Submitting request...' : 'Submit registration request'}
               </button>
+              <p className="text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
+                Admin review is required before portal access opens. You can edit your submitted details anytime while waiting.
+              </p>
             </form>
           )}
         </div>

@@ -196,7 +196,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
             { id: 'pending', label: `Pending Trainers (${counts.pending})` },
             {
               id: 'organizations',
-              label: `Companies & Schools (${counts.pendingOrgs > 0 ? `${counts.pendingOrgs} pending` : organizations.length})`,
+              label: `Companies & Institutes (${counts.pendingOrgs > 0 ? `${counts.pendingOrgs} pending` : organizations.length})`,
             },
             { id: 'approved', label: `Verified Trainers (${counts.approved})` },
             { id: 'rejected', label: `Rejected (${counts.rejected})` },
@@ -269,7 +269,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   : `No ${orgFilter} organizations`}
               </p>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Organizations registered via the School & Company portal appear here for your approval.
+                Requests submitted via Company / Educational Institute appear here for your approval.
               </p>
             </div>
           ) : (
