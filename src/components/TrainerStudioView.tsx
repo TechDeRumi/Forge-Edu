@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { CAMPUS_TRACKS } from '../data/curriculum';
 import {
+  AssignedOrgMembership,
   AttendanceRecord,
   AttendanceStatus,
   BroadcastConfig,
@@ -42,6 +43,7 @@ interface TrainerStudioViewProps {
   onSignIn: () => void;
   application: TrainerApplication | null;
   myCourses: TrainerCourse[];
+  assignedOrgs?: AssignedOrgMembership[];
   onSubmitApplication: (input: {
     specialty: TrackName;
     experienceYears: number;
@@ -55,7 +57,12 @@ interface TrainerStudioViewProps {
     description: string;
     scheduleLabel: string;
     status: 'active' | 'draft';
+    targetOrgId?: string;
   }) => Promise<string | null | void>;
+  onAssignCourseToOrg?: (
+    courseId: string,
+    targetOrg: { orgId: string; orgName: string; orgType: 'school' | 'company' } | null
+  ) => Promise<boolean | void>;
   onDeleteCourse: (courseId: string) => Promise<boolean | void>;
   onLoadVideos: (courseId: string) => Promise<CourseVideo[]>;
   onAddVideo: (
@@ -143,8 +150,10 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
   onSignIn,
   application,
   myCourses,
+  assignedOrgs = [],
   onSubmitApplication,
   onCreateCourse,
+  onAssignCourseToOrg,
   onDeleteCourse,
   onLoadVideos,
   onAddVideo,
@@ -180,6 +189,15 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
   const [courseLevel, setCourseLevel] = useState<TrainerCourse['level']>('Applied');
   const [courseSchedule, setCourseSchedule] = useState('Mon / Wed · 18:00');
   const [courseDesc, setCourseDesc] = useState('');
+  const [courseTargetOrgId, setCourseTargetOrgId] = useState<string>('');
+  const [linkingOrg, setLinkingOrg] = useState(false);
+
+  // Default new course to first assigned organization so courses appear in company/institute portal automatically
+  useEffect(() => {
+    if (!courseTargetOrgId && assignedOrgs.length > 0) {
+      setCourseTargetOrgId(assignedOrgs[0].orgId);
+    }
+  }, [assignedOrgs, courseTargetOrgId]);
 
   // Selected course subcollections
   const [videos, setVideos] = useState<CourseVideo[]>([]);
@@ -323,8 +341,11 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
     );
   }
 
-  // 2. Not Applied or Rejected → Application Form
-  if (!application || application.status === 'rejected') {
+  const hasOrgTrainerAccess = assignedOrgs.length > 0;
+  const isApprovedIndependent = application?.status === 'approved';
+
+  // 2. Not Applied or Rejected (and not assigned to any organization) → Application Form
+  if (!hasOrgTrainerAccess && (!application || application.status === 'rejected')) {
     const handleApply = async (e: React.FormEvent) => {
       e.preventDefault();
       setApplying(true);
@@ -443,8 +464,8 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
     );
   }
 
-  // 3. Pending Admin Verification
-  if (application.status === 'pending') {
+  // 3. Pending Admin Verification (only if not already assigned by an approved organization)
+  if (!hasOrgTrainerAccess && application?.status === 'pending') {
     return (
       <div className="max-w-2xl space-y-6 pb-12">
         <div>
@@ -483,7 +504,7 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
     );
   }
 
-  // 4. Verified Trainer Studio Workspace
+  // 4. Verified Trainer OR Assigned Organization Trainer Studio Workspace
   const handleCreateCourseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const id = await onCreateCourse({
@@ -493,6 +514,7 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
       description: courseDesc,
       scheduleLabel: courseSchedule,
       status: 'active',
+      targetOrgId: courseTargetOrgId && courseTargetOrgId !== 'personal' ? courseTargetOrgId : undefined,
     });
     if (id) {
       setSelectedCourseId(id);
@@ -573,15 +595,19 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
     <div className="space-y-8 pb-12">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#5C6400] dark:text-[#BDC845] mb-1 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Verified trainer · {application.specialty}</span>
+          <p className="text-xs font-medium text-[#5C6400] dark:text-[#BDC845] mb-1 flex items-center gap-1.5 flex-wrap">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {isApprovedIndependent && application
+                ? `Verified trainer · ${application.specialty}`
+                : `Assigned trainer · ${assignedOrgs.map((o) => o.orgName).join(', ')}`}
+            </span>
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F111A] dark:text-white">
             Trainer Studio
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Create courses, register students, record daily attendance, and publish daily lesson video links.
+            Create courses, register students, record daily attendance, and publish daily lesson video or reading lessons.
           </p>
         </div>
 
@@ -624,11 +650,27 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
         </div>
       </div>
 
+      {assignedOrgs.length > 0 && (
+        <div className="rounded-xl bg-[#5045C8]/8 dark:bg-[#5045C8]/15 border border-[#5045C8]/25 px-4 py-3 text-xs text-slate-700 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>
+            Assigned faculty at{' '}
+            <strong className="font-semibold text-[#0F111A] dark:text-white">
+              {assignedOrgs.map((o) => o.orgName).join(', ')}
+            </strong>
+            . Courses linked to an organization automatically appear inside its portal.
+          </span>
+        </div>
+      )}
+
       {studioMode === 'live' && liveEventsProps ? (
         <LiveEventsManager
           events={liveEventsProps.events}
-          hostName={application.displayName}
-          hostRole={`Verified Trainer · ${application.specialty}`}
+          hostName={application?.displayName || assignedOrgs[0]?.trainerName || 'Trainer'}
+          hostRole={
+            application
+              ? `Verified Trainer · ${application.specialty}`
+              : `Assigned Trainer · ${assignedOrgs[0]?.orgName || 'Organization'}`
+          }
           streamConfig={liveEventsProps.streamConfig}
           onProvisionRtmp={liveEventsProps.onProvisionRtmp}
           onCreateEvent={liveEventsProps.onCreateEvent}
@@ -728,6 +770,26 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
             </div>
           </div>
 
+          {assignedOrgs.length > 0 && (
+            <div>
+              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                Publish under organization (shows inside their portal)
+              </label>
+              <select
+                value={courseTargetOrgId}
+                onChange={(e) => setCourseTargetOrgId(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-sm focus:outline-none focus:border-[#5045C8]"
+              >
+                {assignedOrgs.map((org) => (
+                  <option key={org.orgId} value={org.orgId}>
+                    {org.orgName} ({org.orgType === 'school' ? 'Educational Institute' : 'Company'})
+                  </option>
+                ))}
+                <option value="personal">Personal / Independent course</option>
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1.5">
               Description
@@ -800,10 +862,11 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
           {activeCourse && (
             <div className="space-y-6">
               {/* Active Course Header */}
-              <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+              <div className="rounded-xl bg-white dark:bg-[#141622] border border-slate-200 dark:border-[#222536] p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="min-w-0">
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {activeCourse.track} · {activeCourse.level} · {activeCourse.scheduleLabel}
+                    {activeCourse.orgName ? ` · ${activeCourse.orgName}` : ''}
                   </p>
                   <h2 className="font-display text-xl font-bold text-[#0F111A] dark:text-white mt-0.5">
                     {activeCourse.title}
@@ -812,13 +875,50 @@ export const TrainerStudioView: React.FC<TrainerStudioViewProps> = ({
                     {activeCourse.description}
                   </p>
                 </div>
-                <button
-                  onClick={() => onDeleteCourse(activeCourse.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap self-start sm:self-auto"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete course</span>
-                </button>
+                <div className="flex items-center gap-2.5 flex-wrap shrink-0">
+                  {assignedOrgs.length > 0 && onAssignCourseToOrg && (
+                    <select
+                      aria-label="Link course to organization"
+                      disabled={linkingOrg}
+                      value={activeCourse.orgId || 'personal'}
+                      onChange={async (e) => {
+                        const val = e.target.value;
+                        setLinkingOrg(true);
+                        try {
+                          if (val === 'personal') {
+                            await onAssignCourseToOrg(activeCourse.id, null);
+                          } else {
+                            const match = assignedOrgs.find((o) => o.orgId === val);
+                            if (match) {
+                              await onAssignCourseToOrg(activeCourse.id, {
+                                orgId: match.orgId,
+                                orgName: match.orgName,
+                                orgType: match.orgType,
+                              });
+                            }
+                          }
+                        } finally {
+                          setLinkingOrg(false);
+                        }
+                      }}
+                      className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0D0E14] border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-[#0F111A] dark:text-white focus:outline-none focus:border-[#5045C8] disabled:opacity-60"
+                    >
+                      <option value="personal">Personal / Unlinked</option>
+                      {assignedOrgs.map((org) => (
+                        <option key={org.orgId} value={org.orgId}>
+                          Org: {org.orgName}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    onClick={() => onDeleteCourse(activeCourse.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2A2E42] text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete course</span>
+                  </button>
+                </div>
               </div>
 
               {/* Studio Sub-tabs */}

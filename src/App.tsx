@@ -741,8 +741,10 @@ function CampusShell() {
               onSignIn={openLoginPage}
               application={rbac.myApplication}
               myCourses={rbac.myCourses}
+              assignedOrgs={rbac.assignedOrgs}
               onSubmitApplication={rbac.submitApplication}
               onCreateCourse={rbac.createCourse}
+              onAssignCourseToOrg={rbac.assignCourseToOrg}
               onDeleteCourse={rbac.deleteCourse}
               onLoadVideos={rbac.loadCourseVideos}
               onAddVideo={rbac.addCourseVideo}

@@ -47,10 +47,28 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/organizations/$(request.auth.uid)).data.status in ['active', 'verified'];
     }
 
+    function emailKey(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isAssignedTrainerForOrg(orgId) {
+      return isVerified()
+        && isValidId(orgId)
+        && exists(/databases/$(database)/documents/orgTrainerLinks/$(orgId + '__' + emailKey(request.auth.token.email)))
+        && get(/databases/$(database)/documents/orgTrainerLinks/$(orgId + '__' + emailKey(request.auth.token.email))).data.status == 'active';
+    }
+
     function isCourseOwner(courseId) {
       return isVerified()
         && exists(/databases/$(database)/documents/trainerCourses/$(courseId))
         && get(/databases/$(database)/documents/trainerCourses/$(courseId)).data.trainerUid == request.auth.uid;
+    }
+
+    function isCourseOrgOwner(courseId) {
+      return isRegisteredOrg()
+        && exists(/databases/$(database)/documents/trainerCourses/$(courseId))
+        && ('orgId' in get(/databases/$(database)/documents/trainerCourses/$(courseId)).data)
+        && get(/databases/$(database)/documents/trainerCourses/$(courseId)).data.orgId == request.auth.uid;
     }
 
     function isValidId(id) {
@@ -305,6 +323,28 @@ service cloud.firestore {
         && data.status is string
         && data.status in ['active', 'inactive']
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgTrainerLink(data, linkId) {
+      return isValidId(data.orgId)
+        && linkId == data.orgId + '__' + emailKey(data.trainerEmail)
+        && data.orgName is string
+        && data.orgName.size() >= 2
+        && data.orgName.size() <= 120
+        && data.orgType is string
+        && data.orgType in ['school', 'company']
+        && isValidId(data.trainerId)
+        && data.trainerName is string
+        && data.trainerName.size() >= 2
+        && data.trainerName.size() <= 100
+        && data.trainerEmail is string
+        && data.trainerEmail.size() >= 3
+        && data.trainerEmail.size() <= 200
+        && (!('title' in data) || (data.title is string && data.title.size() <= 100))
+        && isValidTrack(data.specialtyTrack)
+        && data.status is string
+        && data.status in ['active', 'inactive']
         && data.updatedAt is timestamp;
     }
 
@@ -786,6 +826,44 @@ service cloud.firestore {
       }
     }
 
+    // Root index-free mapping connecting assigned trainer emails to their organization
+    match /orgTrainerLinks/{linkId} {
+      allow get: if isValidId(linkId) && (
+        isAdmin()
+        || (isVerified() && resource.data.orgId == request.auth.uid)
+        || (isVerified() && resource.data.trainerEmail == request.auth.token.email.lower())
+      );
+      allow list: if isAdmin()
+        || (isVerified() && resource.data.orgId == request.auth.uid)
+        || (isVerified() && resource.data.trainerEmail == request.auth.token.email.lower());
+
+      allow create: if isValidId(linkId)
+        && isValidOrgTrainerLink(incoming(), linkId)
+        && (
+          (isRegisteredOrg() && incoming().orgId == request.auth.uid)
+          || isAdmin()
+        )
+        && incoming().keys().hasAll(['orgId', 'orgName', 'orgType', 'trainerId', 'trainerName', 'trainerEmail', 'specialtyTrack', 'status', 'updatedAt'])
+        && incoming().keys().hasOnly(['orgId', 'orgName', 'orgType', 'trainerId', 'trainerName', 'trainerEmail', 'title', 'specialtyTrack', 'status', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(linkId)
+        && isValidOrgTrainerLink(incoming(), linkId)
+        && incoming().orgId == existing().orgId
+        && incoming().trainerEmail == existing().trainerEmail
+        && incoming().updatedAt == request.time
+        && (
+          (isRegisteredOrg() && existing().orgId == request.auth.uid)
+          || isAdmin()
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['orgName', 'orgType', 'trainerId', 'trainerName', 'title', 'specialtyTrack', 'status', 'updatedAt']);
+
+      allow delete: if isValidId(linkId) && (
+        (isRegisteredOrg() && existing().orgId == request.auth.uid)
+        || isAdmin()
+      );
+    }
+
     // ------------------------------------------------------------------
     // Trainer Applications (Admin: safimughal08@gmail.com ONLY)
     // ------------------------------------------------------------------
@@ -832,16 +910,30 @@ service cloud.firestore {
       allow get: if isValidId(courseId) && (
         resource.data.status == 'active'
         || (isVerified() && resource.data.trainerUid == request.auth.uid)
+        || (isRegisteredOrg() && ('orgId' in resource.data) && resource.data.orgId == request.auth.uid)
         || isAdmin()
       );
       allow list: if resource.data.status == 'active'
         || (isVerified() && resource.data.trainerUid == request.auth.uid)
+        || (isRegisteredOrg() && ('orgId' in resource.data) && resource.data.orgId == request.auth.uid)
         || isAdmin();
 
       allow create: if isValidId(courseId)
         && isValidTrainerCourse(incoming())
         && incoming().trainerUid == request.auth.uid
-        && (isVerifiedTrainer() || isRegisteredOrg() || isAdmin())
+        && (
+          isVerifiedTrainer()
+          || isRegisteredOrg()
+          || isAdmin()
+          || (('orgId' in incoming()) && isAssignedTrainerForOrg(incoming().orgId))
+        )
+        && (
+          !('orgId' in incoming())
+          || incoming().orgId == ''
+          || (isRegisteredOrg() && incoming().orgId == request.auth.uid)
+          || isAssignedTrainerForOrg(incoming().orgId)
+          || isAdmin()
+        )
         && incoming().keys().hasAll(['trainerUid', 'trainerName', 'title', 'track', 'level', 'description', 'scheduleLabel', 'status', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['trainerUid', 'trainerName', 'title', 'track', 'level', 'description', 'scheduleLabel', 'status', 'orgId', 'orgName', 'orgType', 'createdAt', 'updatedAt'])
         && incoming().createdAt == request.time
@@ -853,13 +945,23 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isVerified() && existing().trainerUid == request.auth.uid && (isVerifiedTrainer() || isRegisteredOrg()))
+          (isVerified() && existing().trainerUid == request.auth.uid)
+          || isCourseOrgOwner(courseId)
           || isAdmin()
         )
-        && incoming().diff(existing()).affectedKeys().hasOnly(['trainerName', 'title', 'track', 'level', 'description', 'scheduleLabel', 'status', 'updatedAt']);
+        && (
+          !('orgId' in incoming())
+          || incoming().orgId == ''
+          || (('orgId' in existing()) && incoming().orgId == existing().orgId)
+          || (isRegisteredOrg() && incoming().orgId == request.auth.uid)
+          || isAssignedTrainerForOrg(incoming().orgId)
+          || isAdmin()
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['trainerName', 'title', 'track', 'level', 'description', 'scheduleLabel', 'status', 'orgId', 'orgName', 'orgType', 'updatedAt']);
 
       allow delete: if isValidId(courseId) && (
         (isVerified() && existing().trainerUid == request.auth.uid)
+        || isCourseOrgOwner(courseId)
         || isAdmin()
       );
 
@@ -873,6 +975,7 @@ service cloud.firestore {
           && isValidCourseVideo(incoming(), courseId)
           && (
             (isCourseOwner(courseId) && incoming().trainerUid == request.auth.uid)
+            || isCourseOrgOwner(courseId)
             || isAdmin()
           )
           && incoming().keys().hasAll(['courseId', 'trainerUid', 'sessionDate', 'title', 'createdAt', 'updatedAt'])
@@ -887,11 +990,11 @@ service cloud.firestore {
           && incoming().trainerUid == existing().trainerUid
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && (isCourseOwner(courseId) || isAdmin())
+          && (isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin())
           && incoming().diff(existing()).affectedKeys().hasOnly(['sessionDate', 'title', 'contentType', 'videoUrl', 'textContent', 'notes', 'transcript', 'updatedAt']);
 
         allow delete: if isValidId(courseId) && isValidId(videoId) && (
-          isCourseOwner(courseId) || isAdmin()
+          isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin()
         );
       }
 
@@ -900,10 +1003,12 @@ service cloud.firestore {
         allow get: if isValidId(courseId) && isValidId(enrollmentId) && (
           isAdmin()
           || (isVerified() && resource.data.trainerUid == request.auth.uid)
+          || isCourseOrgOwner(courseId)
           || (isVerified() && resource.data.studentUid == request.auth.uid)
         );
         allow list: if isAdmin()
           || (isVerified() && resource.data.trainerUid == request.auth.uid)
+          || isCourseOrgOwner(courseId)
           || (isVerified() && resource.data.studentUid == request.auth.uid);
 
         allow create: if isValidId(courseId)
@@ -916,7 +1021,7 @@ service cloud.firestore {
           && incoming().enrolledAt == request.time
           && (
             // Trainer / Org manually registers a student (may approve directly)
-            (isCourseOwner(courseId) && incoming().status in ['approved', 'pending'])
+            ((isCourseOwner(courseId) || isCourseOrgOwner(courseId)) && incoming().status in ['approved', 'pending'])
             // Verified learner can ONLY create a PENDING enrollment request
             || (
               isVerified()
@@ -937,7 +1042,7 @@ service cloud.firestore {
           && (
             // Trainer/Org owner or admin approves / rejects / updates request
             (
-              (isCourseOwner(courseId) || isAdmin())
+              (isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin())
               && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cohortNote', 'updatedAt'])
             )
             // Rejected learner may re-request as pending (never self-approve)
@@ -951,24 +1056,27 @@ service cloud.firestore {
           );
 
         allow delete: if isValidId(courseId) && isValidId(enrollmentId) && (
-          isCourseOwner(courseId) || isAdmin()
+          isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin()
         );
       }
 
-      // Daily Attendance Records (Course owner & Admin)
+      // Daily Attendance Records (Course owner, Org owner & Admin)
       match /attendance/{attendanceId} {
         allow get: if isValidId(courseId) && isValidId(attendanceId) && (
           isAdmin()
           || (isVerified() && resource.data.trainerUid == request.auth.uid)
+          || isCourseOrgOwner(courseId)
         );
         allow list: if isAdmin()
-          || (isVerified() && resource.data.trainerUid == request.auth.uid);
+          || (isVerified() && resource.data.trainerUid == request.auth.uid)
+          || isCourseOrgOwner(courseId);
 
         allow create: if isValidId(courseId)
           && isValidId(attendanceId)
           && isValidAttendanceRecord(incoming(), courseId)
           && (
             (isCourseOwner(courseId) && incoming().trainerUid == request.auth.uid)
+            || isCourseOrgOwner(courseId)
             || isAdmin()
           )
           && incoming().keys().hasAll(['courseId', 'trainerUid', 'enrollmentId', 'studentName', 'date', 'status', 'updatedAt'])
@@ -983,7 +1091,7 @@ service cloud.firestore {
           && incoming().enrollmentId == existing().enrollmentId
           && incoming().date == existing().date
           && incoming().updatedAt == request.time
-          && (isCourseOwner(courseId) || isAdmin())
+          && (isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin())
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'studentName', 'updatedAt']);
 
         allow delete: if isValidId(courseId) && isValidId(attendanceId) && isAdmin();
@@ -999,6 +1107,7 @@ service cloud.firestore {
           && isValidCourseQuiz(incoming(), courseId)
           && (
             (isCourseOwner(courseId) && incoming().trainerUid == request.auth.uid)
+            || isCourseOrgOwner(courseId)
             || isAdmin()
           )
           && incoming().keys().hasAll(['courseId', 'trainerUid', 'title', 'passingScore', 'questionsJson', 'updatedAt'])
@@ -1011,11 +1120,11 @@ service cloud.firestore {
           && incoming().courseId == existing().courseId
           && incoming().trainerUid == existing().trainerUid
           && incoming().updatedAt == request.time
-          && (isCourseOwner(courseId) || isAdmin())
+          && (isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin())
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'passingScore', 'questionsJson', 'updatedAt']);
 
         allow delete: if isValidId(courseId) && isValidId(quizId) && (
-          isCourseOwner(courseId) || isAdmin()
+          isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin()
         );
       }
 
@@ -1029,6 +1138,7 @@ service cloud.firestore {
           && isValidCertificateTemplate(incoming(), courseId)
           && (
             (isCourseOwner(courseId) && incoming().trainerUid == request.auth.uid)
+            || isCourseOrgOwner(courseId)
             || isAdmin()
           )
           && incoming().keys().hasAll(['courseId', 'trainerUid', 'issuerName', 'issuerType', 'certificateTitle', 'badgeLabel', 'accentColor', 'passingScore', 'updatedAt'])
@@ -1041,11 +1151,11 @@ service cloud.firestore {
           && incoming().courseId == existing().courseId
           && incoming().trainerUid == existing().trainerUid
           && incoming().updatedAt == request.time
-          && (isCourseOwner(courseId) || isAdmin())
+          && (isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin())
           && incoming().diff(existing()).affectedKeys().hasOnly(['issuerName', 'issuerType', 'certificateTitle', 'badgeLabel', 'subtitle', 'accentColor', 'sealText', 'signerName', 'signerTitle', 'passingScore', 'updatedAt']);
 
         allow delete: if isValidId(courseId) && isValidId(templateId) && (
-          isCourseOwner(courseId) || isAdmin()
+          isCourseOwner(courseId) || isCourseOrgOwner(courseId) || isAdmin()
         );
       }
     }

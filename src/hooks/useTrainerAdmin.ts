@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -19,6 +20,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   ApplicationStatus,
+  AssignedOrgMembership,
   AttendanceRecord,
   AttendanceStatus,
   CertificateTemplate,
@@ -45,6 +47,14 @@ function toMs(val: unknown): number {
 function safeId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 8);
   return `${prefix}_${Date.now()}_${rand}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+}
+
+function toEmailKey(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
+function orgTrainerLinkId(orgId: string, email: string): string {
+  return `${orgId}__${toEmailKey(email)}`.slice(0, 128);
 }
 
 function mapApplication(data: Record<string, unknown>, id: string): TrainerApplication {
@@ -129,11 +139,13 @@ export function useTrainerAdmin(
   const [myCourses, setMyCourses] = useState<TrainerCourse[]>([]);
   const [adminAllCourses, setAdminAllCourses] = useState<TrainerCourse[]>([]);
 
-  // Organization (School / Company) state
+  // Organization (Company / Educational Institute) state
   const [organization, setOrganization] = useState<OrganizationProfile | null>(null);
   const [orgLoaded, setOrgLoaded] = useState(false);
   const [orgTrainers, setOrgTrainers] = useState<OrganizationTrainer[]>([]);
   const [allOrganizations, setAllOrganizations] = useState<OrganizationProfile[]>([]);
+  // Organizations that assigned THIS signed-in user's email as a trainer
+  const [assignedOrgs, setAssignedOrgs] = useState<AssignedOrgMembership[]>([]);
 
   // Learner's own enrollment statuses across trainer/org courses
   const [myEnrollmentStatuses, setMyEnrollmentStatuses] = useState<
@@ -227,6 +239,91 @@ export function useTrainerAdmin(
     return unsub;
   }, [authReady, user?.uid, isVerified, isOrgApprovedForRead]);
 
+  // Auto-sync missing root orgTrainerLinks for any existing trainers already added under this organization
+  useEffect(() => {
+    if (!authReady || !user || !isVerified || !isOrgApprovedForRead || !organization || orgTrainers.length === 0) {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const existingSnap = await getDocs(
+          query(collection(db, 'orgTrainerLinks'), where('orgId', '==', organization.ownerUid), limit(100))
+        );
+        if (cancelled) return;
+        const existingIds = new Set<string>();
+        existingSnap.forEach((d) => existingIds.add(d.id));
+        const missing = orgTrainers.filter(
+          (t) => !existingIds.has(orgTrainerLinkId(organization.ownerUid, t.email))
+        );
+        if (missing.length === 0) return;
+        const batch = writeBatch(db);
+        missing.forEach((t) => {
+          const linkId = orgTrainerLinkId(organization.ownerUid, t.email);
+          batch.set(doc(db, 'orgTrainerLinks', linkId), {
+            orgId: organization.ownerUid,
+            orgName: organization.name.slice(0, 120),
+            orgType: organization.orgType,
+            trainerId: t.id,
+            trainerName: t.name.slice(0, 100),
+            trainerEmail: t.email.trim().toLowerCase().slice(0, 200),
+            title: (t.title || 'Faculty Trainer').slice(0, 100),
+            specialtyTrack: t.specialtyTrack.slice(0, 60),
+            status: t.status,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      } catch (error) {
+        console.warn(
+          'orgTrainerLinks backfill notice:',
+          error instanceof Error ? error.message : 'sync skipped'
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user?.uid, isVerified, isOrgApprovedForRead, organization, orgTrainers]);
+
+  // Subscribe to organizations that assigned the current signed-in user's email as a trainer
+  useEffect(() => {
+    const email = user?.email?.trim().toLowerCase();
+    if (!authReady || !user || !isVerified || !email) {
+      setAssignedOrgs([]);
+      return;
+    }
+    const path = 'orgTrainerLinks';
+    const unsub = onSnapshot(
+      query(collection(db, path), where('trainerEmail', '==', email), limit(50)),
+      (snap) => {
+        const list: AssignedOrgMembership[] = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          list.push({
+            id: docSnap.id,
+            orgId: String(d.orgId || ''),
+            orgName: String(d.orgName || 'Organization'),
+            orgType: d.orgType === 'school' ? 'school' : 'company',
+            trainerId: String(d.trainerId || ''),
+            trainerName: String(d.trainerName || ''),
+            trainerEmail: String(d.trainerEmail || email),
+            title: String(d.title || 'Faculty Trainer'),
+            specialtyTrack: String(d.specialtyTrack || 'AI Strategy'),
+            status: d.status === 'inactive' ? 'inactive' : 'active',
+            updatedAtMs: toMs(d.updatedAt),
+          });
+        });
+        list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+        setAssignedOrgs(list);
+      },
+      (error) => {
+        console.warn('Assigned orgs listener notice:', error.message);
+      }
+    );
+    return unsub;
+  }, [authReady, user?.uid, user?.email, isVerified]);
+
   // Admin ONLY: live list of all trainer applications, organizations, and courses
   useEffect(() => {
     if (!authReady || !isAdmin) {
@@ -298,33 +395,70 @@ export function useTrainerAdmin(
     return unsub;
   }, [authReady]);
 
-  // Verified trainer OR registered organization's own courses
+  // Verified trainer OR assigned org trainer OR approved organization owner
   const trainerStatus: 'none' | ApplicationStatus = myApplication?.status ?? 'none';
   const isVerifiedTrainer = trainerStatus === 'approved';
+  const activeAssignedOrgs = assignedOrgs.filter((m) => m.status === 'active');
+  const isAssignedOrgTrainer = activeAssignedOrgs.length > 0;
   const hasOrgProfile = Boolean(organization);
   const isOrgOwner = Boolean(
     organization && (organization.status === 'active' || organization.status === 'verified')
   );
+  const canAuthorCourses = isVerifiedTrainer || isOrgOwner || isAssignedOrgTrainer || isAdmin;
 
+  // Live merged courses:
+  // 1) Courses authored by this user (trainerUid == uid)
+  // 2) Courses linked to this user's approved organization (orgId == uid)
   useEffect(() => {
-    if (!authReady || !user || !isVerified || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) {
+    if (!authReady || !user || !isVerified || !canAuthorCourses) {
       setMyCourses([]);
       return;
     }
     const uid = user.uid;
     const path = 'trainerCourses';
-    const unsub = onSnapshot(
+    let ownMap = new Map<string, TrainerCourse>();
+    let orgMap = new Map<string, TrainerCourse>();
+
+    const emitMerged = () => {
+      const merged = new Map<string, TrainerCourse>();
+      ownMap.forEach((c, id) => merged.set(id, c));
+      orgMap.forEach((c, id) => merged.set(id, c));
+      const list = Array.from(merged.values());
+      list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      setMyCourses(list);
+    };
+
+    const unsubOwn = onSnapshot(
       query(collection(db, path), where('trainerUid', '==', uid), limit(60)),
       (snap) => {
-        const list: TrainerCourse[] = [];
-        snap.forEach((docSnap) => list.push(mapCourse(docSnap.data(), docSnap.id)));
-        list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-        setMyCourses(list);
+        const next = new Map<string, TrainerCourse>();
+        snap.forEach((docSnap) => next.set(docSnap.id, mapCourse(docSnap.data(), docSnap.id)));
+        ownMap = next;
+        emitMerged();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, path)
     );
-    return unsub;
-  }, [authReady, user?.uid, isVerified, isVerifiedTrainer, isOrgOwner, isAdmin]);
+
+    const unsubOrg = isOrgOwner
+      ? onSnapshot(
+          query(collection(db, path), where('orgId', '==', uid), limit(100)),
+          (snap) => {
+            const next = new Map<string, TrainerCourse>();
+            snap.forEach((docSnap) => next.set(docSnap.id, mapCourse(docSnap.data(), docSnap.id)));
+            orgMap = next;
+            emitMerged();
+          },
+          (error) => {
+            console.warn('Org linked courses listener notice:', error.message);
+          }
+        )
+      : () => {};
+
+    return () => {
+      unsubOwn();
+      unsubOrg();
+    };
+  }, [authReady, user?.uid, isVerified, canAuthorCourses, isOrgOwner]);
 
   // Check current learner's enrollment status across public courses
   const refreshMyEnrollmentStatus = useCallback(
@@ -591,26 +725,42 @@ export function useTrainerAdmin(
       if (!user || !organization) return false;
       const name = input.name.trim().slice(0, 100);
       const email = input.email.trim().toLowerCase().slice(0, 200);
+      const title = (input.title || 'Faculty Trainer').trim().slice(0, 100);
       const track = input.specialtyTrack.trim().slice(0, 60) || 'AI Strategy';
       if (name.length < 2 || !email.includes('@') || track.length < 2) {
         showToast('Enter trainer name, valid email, and track');
         return false;
       }
       const trainerId = safeId('tr');
+      const linkId = orgTrainerLinkId(user.uid, email);
       const path = `organizations/${user.uid}/trainers/${trainerId}`;
       try {
-        await setDoc(doc(db, 'organizations', user.uid, 'trainers', trainerId), {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'organizations', user.uid, 'trainers', trainerId), {
           orgId: user.uid,
           ownerUid: user.uid,
           name,
           email,
-          title: (input.title || 'Faculty Trainer').trim().slice(0, 100),
+          title,
           specialtyTrack: track,
           status: 'active',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        showToast(`${name} added to your trainers team`);
+        batch.set(doc(db, 'orgTrainerLinks', linkId), {
+          orgId: user.uid,
+          orgName: organization.name.slice(0, 120),
+          orgType: organization.orgType,
+          trainerId,
+          trainerName: name,
+          trainerEmail: email,
+          title,
+          specialtyTrack: track,
+          status: 'active',
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        showToast(`${name} added & linked to ${organization.name}`);
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, path);
@@ -623,33 +773,58 @@ export function useTrainerAdmin(
     async (trainerId: string, status: 'active' | 'inactive') => {
       if (!user || !organization) return false;
       const path = `organizations/${user.uid}/trainers/${trainerId}`;
+      const existingTrainer = orgTrainers.find((t) => t.id === trainerId);
       try {
-        await updateDoc(doc(db, 'organizations', user.uid, 'trainers', trainerId), {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'organizations', user.uid, 'trainers', trainerId), {
           status,
           updatedAt: serverTimestamp(),
         });
+        if (existingTrainer) {
+          const linkId = orgTrainerLinkId(user.uid, existingTrainer.email);
+          batch.set(doc(db, 'orgTrainerLinks', linkId), {
+            orgId: user.uid,
+            orgName: organization.name.slice(0, 120),
+            orgType: organization.orgType,
+            trainerId: existingTrainer.id,
+            trainerName: existingTrainer.name.slice(0, 100),
+            trainerEmail: existingTrainer.email.trim().toLowerCase().slice(0, 200),
+            title: (existingTrainer.title || 'Faculty Trainer').slice(0, 100),
+            specialtyTrack: existingTrainer.specialtyTrack.slice(0, 60),
+            status,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
         showToast(`Trainer marked ${status}`);
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
     },
-    [user, organization, showToast]
+    [user, organization, orgTrainers, showToast]
   );
 
   const deleteOrgTrainer = useCallback(
     async (trainerId: string) => {
       if (!user || !organization) return false;
       const path = `organizations/${user.uid}/trainers/${trainerId}`;
+      const existingTrainer = orgTrainers.find((t) => t.id === trainerId);
       try {
-        await deleteDoc(doc(db, 'organizations', user.uid, 'trainers', trainerId));
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'organizations', user.uid, 'trainers', trainerId));
+        if (existingTrainer) {
+          const linkId = orgTrainerLinkId(user.uid, existingTrainer.email);
+          batch.delete(doc(db, 'orgTrainerLinks', linkId));
+        }
+        await batch.commit();
         showToast('Trainer removed from team');
         return true;
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, path);
       }
     },
-    [user, organization, showToast]
+    [user, organization, orgTrainers, showToast]
   );
 
   // ------------------------------------------------------------------
@@ -763,8 +938,9 @@ export function useTrainerAdmin(
       status: 'active' | 'draft';
       trainerNameOverride?: string;
       useOrgBrand?: boolean;
+      targetOrgId?: string;
     }) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) {
+      if (!user || !canAuthorCourses) {
         showToast('Verified trainer or organization access required');
         return null;
       }
@@ -779,9 +955,13 @@ export function useTrainerAdmin(
 
       const courseId = safeId('course');
       const ref = doc(db, 'trainerCourses', courseId);
-      const useOrg = Boolean(input.useOrgBrand && organization);
+      const assignedMatch = input.targetOrgId
+        ? activeAssignedOrgs.find((m) => m.orgId === input.targetOrgId)
+        : null;
+      const useOwnOrg = Boolean(input.useOrgBrand && organization && !assignedMatch);
       const assignedTrainer = (
         input.trainerNameOverride?.trim() ||
+        assignedMatch?.trainerName ||
         user.displayName ||
         myApplication?.displayName ||
         organization?.name ||
@@ -801,24 +981,68 @@ export function useTrainerAdmin(
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         };
-        if (useOrg && organization) {
+        if (assignedMatch) {
+          payload.orgId = assignedMatch.orgId;
+          payload.orgName = assignedMatch.orgName.slice(0, 120);
+          payload.orgType = assignedMatch.orgType;
+        } else if (useOwnOrg && organization) {
           payload.orgId = organization.ownerUid;
           payload.orgName = organization.name.slice(0, 120);
           payload.orgType = organization.orgType;
         }
         await setDoc(ref, payload);
-        showToast('Course published');
+        showToast(
+          assignedMatch
+            ? `Course published under ${assignedMatch.orgName}`
+            : useOwnOrg && organization
+            ? `Course published under ${organization.name}`
+            : 'Course published'
+        );
         return courseId;
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `trainerCourses/${courseId}`);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, myApplication, organization, showToast]
+    [user, canAuthorCourses, activeAssignedOrgs, myApplication, organization, showToast]
+  );
+
+  // Link or unlink an existing course to/from an assigned company or educational institute
+  const assignCourseToOrg = useCallback(
+    async (
+      courseId: string,
+      targetOrg: { orgId: string; orgName: string; orgType: 'school' | 'company' } | null
+    ) => {
+      if (!user || !isVerified) return false;
+      const ref = doc(db, 'trainerCourses', courseId);
+      try {
+        if (targetOrg) {
+          await updateDoc(ref, {
+            orgId: targetOrg.orgId,
+            orgName: targetOrg.orgName.slice(0, 120),
+            orgType: targetOrg.orgType,
+            updatedAt: serverTimestamp(),
+          });
+          showToast(`Course linked to ${targetOrg.orgName}`);
+        } else {
+          await updateDoc(ref, {
+            orgId: deleteField(),
+            orgName: deleteField(),
+            orgType: deleteField(),
+            updatedAt: serverTimestamp(),
+          });
+          showToast('Course unlinked from organization');
+        }
+        return true;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `trainerCourses/${courseId}`);
+      }
+    },
+    [user, isVerified, showToast]
   );
 
   const deleteCourse = useCallback(
     async (courseId: string) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       try {
         await deleteDoc(doc(db, 'trainerCourses', courseId));
         showToast('Course removed');
@@ -827,7 +1051,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.DELETE, `trainerCourses/${courseId}`);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, showToast]
   );
 
   // ------------------------------------------------------------------
@@ -878,7 +1102,7 @@ export function useTrainerAdmin(
         transcript?: string;
       }
     ) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       const contentType: 'video' | 'text' =
         input.contentType === 'text' ? 'text' : 'video';
       const cleanTitle = input.title.trim().slice(0, 140);
@@ -909,10 +1133,11 @@ export function useTrainerAdmin(
 
       const videoId = safeId('vid');
       const path = `trainerCourses/${courseId}/videos/${videoId}`;
+      const ownerCourse = myCourses.find((c) => c.id === courseId);
       try {
         const payload: Record<string, unknown> = {
           courseId,
-          trainerUid: user.uid,
+          trainerUid: ownerCourse?.trainerUid || user.uid,
           sessionDate: input.sessionDate,
           title: cleanTitle,
           contentType,
@@ -934,7 +1159,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.CREATE, path);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, myCourses, showToast]
   );
 
   const deleteCourseVideo = useCallback(
@@ -958,12 +1183,14 @@ export function useTrainerAdmin(
     async (course: TrainerCourse): Promise<CourseEnrollment[]> => {
       if (!user || !isVerified) return [];
       const path = `trainerCourses/${course.id}/enrollments`;
+      const isOrgManager = isOrgOwner && course.orgId === user.uid;
       try {
-        const q = isAdmin
-          ? query(collection(db, path), limit(200))
-          : course.trainerUid === user.uid
-          ? query(collection(db, path), where('trainerUid', '==', user.uid), limit(200))
-          : query(collection(db, path), where('studentUid', '==', user.uid), limit(5));
+        const q =
+          isAdmin || isOrgManager
+            ? query(collection(db, path), limit(200))
+            : course.trainerUid === user.uid
+            ? query(collection(db, path), where('trainerUid', '==', user.uid), limit(200))
+            : query(collection(db, path), where('studentUid', '==', user.uid), limit(5));
         const snap = await getDocs(q);
         const list: CourseEnrollment[] = [];
         snap.forEach((docSnap) => {
@@ -991,7 +1218,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.LIST, path);
       }
     },
-    [user, isVerified, isAdmin]
+    [user, isVerified, isAdmin, isOrgOwner]
   );
 
   const registerStudent = useCallback(
@@ -999,7 +1226,7 @@ export function useTrainerAdmin(
       courseId: string,
       input: { studentName: string; studentEmail: string; cohortNote?: string }
     ) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       const name = input.studentName.trim().slice(0, 100);
       const email = input.studentEmail.trim().toLowerCase().slice(0, 200);
       if (!name || !email.includes('@')) {
@@ -1008,10 +1235,11 @@ export function useTrainerAdmin(
       }
       const enrollmentId = safeId('stu');
       const path = `trainerCourses/${courseId}/enrollments/${enrollmentId}`;
+      const ownerCourse = myCourses.find((c) => c.id === courseId);
       try {
         const payload: Record<string, unknown> = {
           courseId,
-          trainerUid: user.uid,
+          trainerUid: ownerCourse?.trainerUid || user.uid,
           studentName: name,
           studentEmail: email,
           studentUid: '',
@@ -1029,7 +1257,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.CREATE, path);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, myCourses, showToast]
   );
 
   // Student submits PENDING enrollment request (MUST be approved by trainer/org!)
@@ -1083,7 +1311,7 @@ export function useTrainerAdmin(
 
   const reviewEnrollment = useCallback(
     async (courseId: string, enrollmentId: string, status: EnrollmentStatus) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       const path = `trainerCourses/${courseId}/enrollments/${enrollmentId}`;
       try {
         await updateDoc(doc(db, 'trainerCourses', courseId, 'enrollments', enrollmentId), {
@@ -1102,7 +1330,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.UPDATE, path);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, showToast]
   );
 
   const removeEnrollment = useCallback(
@@ -1124,12 +1352,14 @@ export function useTrainerAdmin(
   // ------------------------------------------------------------------
   const loadAttendance = useCallback(
     async (course: TrainerCourse): Promise<AttendanceRecord[]> => {
-      if (!user || (!isAdmin && course.trainerUid !== user.uid)) return [];
+      const isOrgManager = Boolean(user && isOrgOwner && course.orgId === user.uid);
+      if (!user || (!isAdmin && !isOrgManager && course.trainerUid !== user.uid)) return [];
       const path = `trainerCourses/${course.id}/attendance`;
       try {
-        const q = isAdmin
-          ? query(collection(db, path), limit(500))
-          : query(collection(db, path), where('trainerUid', '==', user.uid), limit(500));
+        const q =
+          isAdmin || isOrgManager
+            ? query(collection(db, path), limit(500))
+            : query(collection(db, path), where('trainerUid', '==', user.uid), limit(500));
         const snap = await getDocs(q);
         const list: AttendanceRecord[] = [];
         snap.forEach((docSnap) => {
@@ -1150,7 +1380,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.LIST, path);
       }
     },
-    [user, isAdmin]
+    [user, isAdmin, isOrgOwner]
   );
 
   const saveAttendanceBatch = useCallback(
@@ -1159,8 +1389,10 @@ export function useTrainerAdmin(
       date: string,
       entries: Array<{ enrollmentId: string; studentName: string; status: AttendanceStatus }>
     ) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       if (entries.length === 0) return false;
+      const ownerCourse = myCourses.find((c) => c.id === courseId);
+      const targetTrainerUid = ownerCourse?.trainerUid || user.uid;
       try {
         const batch = writeBatch(db);
         entries.forEach((e) => {
@@ -1168,7 +1400,7 @@ export function useTrainerAdmin(
           const ref = doc(db, 'trainerCourses', courseId, 'attendance', attId);
           batch.set(ref, {
             courseId,
-            trainerUid: user.uid,
+            trainerUid: targetTrainerUid,
             enrollmentId: e.enrollmentId,
             studentName: e.studentName.slice(0, 100),
             date,
@@ -1187,7 +1419,7 @@ export function useTrainerAdmin(
         );
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, myCourses, showToast]
   );
 
   // ------------------------------------------------------------------
@@ -1224,7 +1456,7 @@ export function useTrainerAdmin(
       courseId: string,
       input: { title: string; passingScore: number; questions: QuizQuestion[] }
     ) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       const cleanQuestions = input.questions
         .map((q, idx) => ({
           id: q.id || `q_${idx}`,
@@ -1247,10 +1479,11 @@ export function useTrainerAdmin(
       }
 
       const path = `trainerCourses/${courseId}/quizzes/final`;
+      const ownerCourse = myCourses.find((c) => c.id === courseId);
       try {
         await setDoc(doc(db, 'trainerCourses', courseId, 'quizzes', 'final'), {
           courseId,
-          trainerUid: user.uid,
+          trainerUid: ownerCourse?.trainerUid || user.uid,
           title: input.title.trim().slice(0, 140) || 'Final Verification Quiz',
           passingScore: Math.max(1, Math.min(100, Math.round(input.passingScore || 75))),
           questionsJson,
@@ -1262,7 +1495,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.WRITE, path);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, myCourses, showToast]
   );
 
   // ------------------------------------------------------------------
@@ -1299,15 +1532,16 @@ export function useTrainerAdmin(
 
   const saveCertificateTemplate = useCallback(
     async (courseId: string, template: Omit<CertificateTemplate, 'courseId' | 'updatedAtMs'>) => {
-      if (!user || (!isVerifiedTrainer && !isOrgOwner && !isAdmin)) return false;
+      if (!user || !canAuthorCourses) return false;
       const safeAccent = /^#[0-9a-fA-F]{6}$/.test(template.accentColor)
         ? template.accentColor
         : '#5045C8';
       const path = `trainerCourses/${courseId}/templates/certificate`;
+      const ownerCourse = myCourses.find((c) => c.id === courseId);
       try {
         await setDoc(doc(db, 'trainerCourses', courseId, 'templates', 'certificate'), {
           courseId,
-          trainerUid: user.uid,
+          trainerUid: ownerCourse?.trainerUid || user.uid,
           issuerName: template.issuerName.trim().slice(0, 120) || 'Forge Trainer',
           issuerType: template.issuerType,
           certificateTitle: template.certificateTitle.trim().slice(0, 100) || 'Certificate of Mastery',
@@ -1326,7 +1560,7 @@ export function useTrainerAdmin(
         handleFirestoreError(error, OperationType.WRITE, path);
       }
     },
-    [user, isVerifiedTrainer, isOrgOwner, isAdmin, showToast]
+    [user, canAuthorCourses, myCourses, showToast]
   );
 
   const pendingApplicationsCount = allApplications.filter((a) => a.status === 'pending').length;
@@ -1338,6 +1572,8 @@ export function useTrainerAdmin(
     myApplication,
     trainerStatus,
     isVerifiedTrainer,
+    isAssignedOrgTrainer,
+    assignedOrgs: activeAssignedOrgs,
     allApplications,
     pendingApplicationsCount,
     pendingOrgsCount,
@@ -1362,6 +1598,7 @@ export function useTrainerAdmin(
     submitApplication,
     reviewApplication,
     createCourse,
+    assignCourseToOrg,
     deleteCourse,
     loadCourseVideos,
     addCourseVideo,

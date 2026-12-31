@@ -196,6 +196,24 @@
       },
       "required": ["orgId", "ownerUid", "name", "email", "specialtyTrack", "status", "createdAt", "updatedAt"]
     },
+    "OrgTrainerLink": {
+      "title": "Organization Trainer Link",
+      "description": "Index-free root mapping linking an assigned trainer email to a company or educational institute.",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "orgType": { "type": "string", "enum": ["school", "company"] },
+        "trainerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "trainerEmail": { "type": "string", "format": "email", "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 100 },
+        "specialtyTrack": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "orgName", "orgType", "trainerId", "trainerName", "trainerEmail", "specialtyTrack", "status", "updatedAt"]
+    },
     "TrainerApplication": {
       "title": "Trainer Application",
       "description": "Application submitted by users requesting verified trainer/teacher access. Reviewed exclusively by admin.",
@@ -453,6 +471,10 @@
     "/organizations/{orgId}/trainers/{trainerId}": {
       "schema": { "$ref": "#/entities/OrganizationTrainer" },
       "description": "Trainers managed inside a school or company organization."
+    },
+    "/orgTrainerLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/OrgTrainerLink" },
+      "description": "Index-free root mapping linking assigned trainer emails to their organization."
     },
     "/trainerApplications/{applicantUid}": {
       "schema": { "$ref": "#/entities/TrainerApplication" },

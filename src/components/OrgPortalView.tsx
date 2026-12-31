@@ -1042,6 +1042,7 @@ export const OrgPortalView: React.FC<OrgPortalViewProps> = ({
                         <div>
                           <p className="text-xs text-slate-500 dark:text-slate-400">
                             {activeCourse.track} · {activeCourse.level} · {activeCourse.scheduleLabel} · Trainer: {activeCourse.trainerName}
+                            {activeCourse.trainerUid !== organization.ownerUid ? ' (Synced from Trainer Studio)' : ''}
                           </p>
                           <h2 className="font-display text-xl font-bold mt-0.5">{activeCourse.title}</h2>
                         </div>

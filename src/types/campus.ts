@@ -305,6 +305,20 @@ export interface OrganizationTrainer {
   updatedAtMs: number;
 }
 
+export interface AssignedOrgMembership {
+  id: string;
+  orgId: string;
+  orgName: string;
+  orgType: 'school' | 'company';
+  trainerId: string;
+  trainerName: string;
+  trainerEmail: string;
+  title: string;
+  specialtyTrack: TrackName;
+  status: 'active' | 'inactive';
+  updatedAtMs: number;
+}
+
 export interface TrainerApplication {
   applicantUid: string;
   displayName: string;
