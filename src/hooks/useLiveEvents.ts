@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -115,7 +116,7 @@ export function useLiveEvents(
   useEffect(() => {
     if (!authReady) return;
     const unsub = onSnapshot(
-      collection(db, 'liveEvents'),
+      query(collection(db, 'liveEvents'), limit(100)),
       (snap) => {
         const list: LiveEvent[] = [];
         snap.forEach((docSnap) => {
@@ -167,7 +168,7 @@ export function useLiveEvents(
   useEffect(() => {
     if (!authReady) return;
     const unsub = onSnapshot(
-      collection(db, 'toolkitItems'),
+      query(collection(db, 'toolkitItems'), limit(100)),
       (snap) => {
         const list: ToolkitItem[] = [];
         snap.forEach((docSnap) => {
